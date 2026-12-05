@@ -17,8 +17,8 @@ For others, follow these steps to utilize this setup on your own.
    ```js
    MODELS_TO_USE = [
     ["liquid/lfm-2.5-24b-a2b", "deepseek/deepseek-v4-flash"], 
-    ["anthropic/claude-haiku-5-5", "openai/gpt-6-luna"], 
-    ["anthropic/claude-sonnet-5-5"]
+    ["~anthropic/claude-haiku-latest", "openai/gpt-6-luna"], 
+    ["~anthropic/claude-sonnet-latest"]
    ]
     ```
     and change the options to what models you would like to use. In the first inner `[]`, provide a list of models to use for Stage 1, censoring. In the second inner `[]`, provide a list of models to use for Stage 2, summarizing. In the third inner `[]`, provide a list of models to use for Stage 3, chatting. My personal choices are already provided. I recommend that you use a dirt-cheap model for Stage 1, a budget model for Stage 2, and then your personal favorite model for Stage 3, as long as it's not insanely pricey.
