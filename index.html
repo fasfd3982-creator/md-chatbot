@@ -1,5 +1,141 @@
 <!doctype html>
 <html>
-  <head> </head>
-  <body></body>
+  <head>
+    <title>AI MD Chatbot</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="header">
+      <div>
+        <label for="password">Password: </label>
+        <input id="password" value="thisIsAVeryGoodPasswordOnlyReviewersShouldNeedToUseThis" />
+      </div>
+      <button id="inputFolder" onclick="pickInputFolder()">Pick Input Folder</button>
+      <button id="outputFolder" onclick="pickOutputFolder()">Pick Output Folder</button>
+      <button id="censor" onclick="censorFiles()">Scan, Censor, and Summarize</button>
+    </div>
+    <div id="text-main"></div>
+    <script>
+      API_KEY = null;
+      API_ENDPOINT = null;
+      MODELS_TO_USE = [["liquid/lfm-2.5-24b-a2b", "deepseek/deepseek-v4-flash"], ["~anthropic/claude-haiku-latest", "openai/gpt-6-luna"], ["~anthropic/claude-sonnet-latest"]];
+      SERVER_URL = "http://localhost:3493";
+      // this function written by me
+      function checkType(file) {
+        const arr = file.name.split(".");
+        return arr[arr.length - 1].toLowerCase();
+      }
+      // these few helper functions written by ai (except for some bits)
+      async function readDir(dir) {
+        let files = {};
+        for await (const entry of dir.values()) {
+          if (entry.kind === "file") {
+            const file = await entry.getFile();
+            // this line written by me (underneath )
+            if (["md", "json", "html", "css", "txt", "js"].includes(checkType(file)))
+              files[file.name] = {
+                name: file.name,
+                content: await file.text(),
+                lastModified: file.lastModified,
+              };
+          } else {
+            // this bit also me
+            files[entry.name] = await readDir(entry);
+          }
+        }
+        return { name: dir.name, files };
+      }
+
+      async function writeFile(dir, name, content) {
+        const fileHandle = await dir.getFileHandle(name, { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(content);
+        await writable.close();
+      }
+
+      const dbp = new Promise((res, rej) => {
+        const r = indexedDB.open("db", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("s");
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+
+      const tx = async (mode, fn) => {
+        const db = await dbp;
+        return new Promise((res, rej) => {
+          const t = db.transaction("s", mode);
+          const r = fn(t.objectStore("s"));
+          t.oncomplete = () => res(r?.result);
+          t.onerror = () => rej(t.error);
+        });
+      };
+
+      const setIdb = (k, v) => tx("readwrite", (s) => s.put(v, k));
+      const getIdb = (k) => tx("readonly", (s) => s.get(k));
+
+      // end ai section
+
+      function flattenDir(dir) {
+        const files = dir?.files || {};
+        const f = [];
+        for (const item of Object.values(files)) {
+          if (item.files) {
+            f.push(...flattenDir(item));
+          } else {
+            f.push(item);
+          }
+        }
+        return f;
+      }
+
+      function server(msg, stage) {
+        if (!msg || !stage) return;
+        const params = new URLSearchParams({ stage, key: API_KEY, endpoint: API_ENDPOINT, password: get("password").value });
+        const f = fetch(`${SERVER_URL}?${params.toString()}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(msg),
+        });
+      }
+
+      function get(el) {
+        return document.getElementById(el);
+      }
+
+      function make(type) {
+        return document.createElement(type);
+      }
+
+      let input = getIdb("inputDir");
+      let output = getIdb("outputDir");
+
+      function updateDirectoryTexts() {
+        if (input) {
+          get("inputFolder").textContent += " (currently " + input.name + ")";
+        }
+        if (output) {
+          get("outputFolder").textContent += " (currently " + output.name + ")";
+        }
+      }
+
+      function save() {
+        setIdb("inputDir", input);
+        setIdb("outputDir", output);
+      }
+
+      let inputContents = input ? readDir(input) : {};
+      let outputContents = output ? readDir(output) : {};
+
+      async function pickInputFolder() {
+        // since you only need to read the input folder not write to it as well ykyk
+        input = await window.showDirectoryPicker({ mode: "read" });
+        inputContents = input ? readDir(input) : {};
+      }
+
+      async function pickOutputFolder() {
+        output = await window.showDirectoryPicker({ mode: "readwrite" });
+        outputContents = output ? readDir(output) : {};
+      }
+    </script>
+  </body>
 </html>

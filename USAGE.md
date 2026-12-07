@@ -32,10 +32,11 @@ For others, follow these steps to utilize this setup on your own.
 
 Since the local hosting setup from above will still send all the files to my endpoint, for maximum privacy, follow this setup. It'll allow you to send all the requests on your own machine, skipping my server entirely, but requires more setup.
 
-1. Download the `local.html` file. This has the API key, API provider, and fetching code hardcoded into the file. For this reason, NEVER share the file unless you've removed your API key from it, otherwise you might compromise the key.
-   1. If you want to run the server as well, you'll have to download `ai-server.js`, set your API key and API endpoint in a `.env` file or hardcoded in the server script, and find somewhere to run it. You can either use a cloud hosting platform such as Vercel or Railway (just suggestions), or self host it on your local machine.
+**DISCLAIMER - TO HOST THE SERVER, YOU'LL NEED `node.js` INSTALLED**
 
-2. Follow steps 2-4 in the instructions above for how to set your API key and how to set your preferred models. Check out [this](#hosting-the-file) for instructions on how to host the file locally.
+1. Download the ai-server.js file, and put it in your project folder. Next, run `node ai-server.js` in the terminal while in the project folder to run the server locally, and change `SERVER_URL` to `http://localhost:3493`.
+
+2. Follow steps 2-4 in the instructions above for how to set your API key and how to set your preferred models. Check out [this](#hosting-the-file) for instructions on how to host the file locally. 
 
 ## Hosting the file
 

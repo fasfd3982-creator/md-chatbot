@@ -35,8 +35,6 @@ try {
 const API_KEY = process.env.API_KEY;
 const ENDPOINT = process.env.ENDPOINT;
 
-const http = require("node:http");
-
 http
   .createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host}`);
@@ -72,17 +70,19 @@ http
     // this function and underneath is my own stuff
 
     function getParam(name) {
-      return url.searchParams.get(name);
+      const v = url.searchParams.get(name);
+      if (v !== "null" || !v) return v;
     }
 
-    const key = getParam("key") || API_KEY;
-    const endpoint = getParam("endpoint") || ENDPOINT;
+    const key = getParam("key") === "null" ? API_KEY : getParam("key") || API_KEY;
+    const endpoint = getParam("endpoint") === "null" ? ENDPOINT : getParam("endpoint") || ENDPOINT;
     const models = data.models;
     const stage = getParam("stage");
 
     if (key === API_KEY && getParam("password") !== process.env.PASSWORD) {
       res.writeHead(403, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "Invalid password/No API Key provided" }));
+      return;
     }
 
     try {
@@ -91,19 +91,19 @@ http
         // stage 1 is censoring
         case 1: {
           response = await promptAI({
-            models,
+            models: models[stage - 1],
             messages: [
               {
                 role: "system",
-                content: `Remove all Personally Identifiable Information from this text. All names, locations, and other information that can identify a person should be removed. Keep generic/unspecific names for context, such as games, public tools, etc. If unsure about whether something counts as generic/unspecific, or if it can compromise privacy, censor it for safety. Return exact substrings as they appear in the text so they can be replaced. Respond in a JSON object. The object should contain one entry, with "pii" as the key and an array of censoring objects. Each object be should formatted like this: {"text": "the name/location/phrase to be censored", "type": "what type of information it is - a name, location, etc. Use only one-word phrases"}. Example: In the sentence 'On Saturday, I went over to John's house. He lives in Northern Alabama. After that, we played Super Smash Bros' should return {"pii": [{"text": "John", "type": "Name"}, {"text": "Northern Alabama", "type": "Location"}]}. John and Northern Alabama are names and locations, so those would be removed. Super Smash Bros is a generic name and provides context without compromising privacy, so it should stay.`,
+                content: `Remove all Personally Identifiable Information from this text. All names, locations, and other information that can identify a person should be removed. Keep generic/unspecific names for context, such as games, public tools, etc. If unsure about whether something counts as generic/unspecific, or if it can compromise privacy, censor it for safety. Return exact substrings as they appear in the text so they can be replaced. Respond in a JSON object. The object should contain one entry, with "pii" as the key and an array of censoring objects. Each object should be formatted like this: {"text": "the name/location/phrase to be censored", "type": "what type of information it is - a name, location, etc. Use only one-word phrases"}. Example: In the sentence 'On Saturday, I went over to John's house. He lives in Northern Alabama. After that, we played Super Smash Bros' should return {"pii": [{"text": "John", "type": "Name"}, {"text": "Northern Alabama", "type": "Location"}]}. John and Northern Alabama are names and locations, so those would be removed. Super Smash Bros is a generic name and provides context without compromising privacy, so it should stay.`,
               },
               {
                 role: "user",
-                content: "Censor this: " + messages.chunk,
+                content: "Censor this: " + data.chunk,
               },
             ],
-            apiKey: API_KEY,
-            apiEndpoint: ENDPOINT,
+            apiKey: key,
+            apiEndpoint: endpoint,
             maxTokens: 300,
             jsonMode: true,
           });
@@ -111,13 +111,78 @@ http
         }
         // stage 2 is full-file summarizing
         case 2: {
-          response = await promptAI({ models, messages: data.messages, apiKey: API_KEY, apiEndpoint: ENDPOINT, maxTokens: 300, jsonMode: true });
+          response = await promptAI({
+            models: models[stage - 1],
+            messages: [
+              {
+                role: "system",
+                content: `Summarize the provided entry. Be objective, and note all matters of importance, interesting things, or unusual things. Provide a 2-4 sentence summary, as well as other parameters. The response should be a JSON object, formatted like this: {"summary": "text", "unusualness": 6, "interestingness": 3, "coolness": 2, "fun": 7, "themes": ["theme 1", "theme 2"], "mood": "oneword"}. For coolness, interestingness, unusualness, and fun, provide objective entries based on the day's events, as a number between 1 and 10. For themes, provide an array of words or phrases that were general themes of the day; e.g. ["coding", "chipotle", "friends"]. If a ## Links section is provided, include all links as themes. For mood, provide a one-word description for the general mood; e.g. "fun", "bored", "chill". When writing summaries, preserve all bracketed tags, such as [PERSON_1] or [LOCATION_3] as they are. `,
+              },
+              {
+                role: "user",
+                content: "Summarize this: " + data.entry,
+              },
+            ],
+            apiKey: key,
+            apiEndpoint: endpoint,
+            maxTokens: 750,
+            jsonMode: true,
+          });
+          break;
+        }
+        case 3: {
+          response = await promptAI({
+            models: models[stage - 1],
+            messages: data.messages || [
+              {
+                role: "system",
+                content: `Use all provided summaries to answer the user's question objectively. Do not sugarcoat, bend the truth, or otherwise change answers to better suit the user. When responding, preserve all bracketed tags, such as [PERSON_3] or [RESTAURANT_7].`,
+              },
+              {
+                role: "user",
+                content: "This is my question: " + data.prompt + ". Use these summaries: " + data.summaries,
+              },
+            ],
+            tools: [
+              {
+                type: "function",
+                function: {
+                  name: "get_entry",
+                  description: "Get the full text for an entry, instead of the summary. Do not use unnecessarily.",
+                  strict: true,
+                  parameters: {
+                    type: "object",
+                    properties: {
+                      date: {
+                        type: "string",
+                        description: "Date of the entry. Must be formatted as YYYY-MM-DD.",
+                      },
+                    },
+                    required: ["date"],
+                    additionalProperties: false,
+                  },
+                },
+              },
+            ],
+            apiKey: key,
+            apiEndpoint: endpoint,
+            maxTokens: 2048,
+          });
         }
       }
-    } catch {}
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ response }));
+      return;
+    } catch (err) {
+      res.writeHead(500, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: err.message }));
+      return;
+    }
 
     // next 4 lines are AI
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ path, key }));
   })
-  .listen(3493);
+  .listen(3493, "0.0.0.0", () => {
+    console.log("listening on port 3493");
+  });
