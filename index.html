@@ -16,6 +16,22 @@
     </div>
     <div id="text-main"></div>
     <script>
+      const list = get("chat-list");
+      for (const item of Object.values(getIdb("chat-list"))) {
+        // [ { uuid: ..., display: ... } ... ]
+        const d = make("div");
+        d.dataset.uuid = item.uuid;
+        d.classList.add("chat-list-item");
+        list.append(d);
+        const h = make("h3");
+        h.textContent = item.name;
+        d.append(h);
+        const p = make("p");
+        p.textContent = item.description;
+        d.append(p);
+      }
+    </script>
+    <script>
       API_KEY = null;
       API_ENDPOINT = null;
       MODELS_TO_USE = [["liquid/lfm-2.5-24b-a2b", "deepseek/deepseek-v4-flash"], ["~anthropic/claude-haiku-latest", "openai/gpt-6-luna"], ["~anthropic/claude-sonnet-latest"]];

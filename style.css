@@ -3,3 +3,16 @@
   flex-direction: row;
   gap: 30px;
 }
+
+#chat-main-container {
+  display: grid;
+  grid-template-columns: 20% 80%;
+}
+
+.chat-list-item {
+  min-width: auto;
+}
+
+p {
+  white-space: pre-wrap;
+}
