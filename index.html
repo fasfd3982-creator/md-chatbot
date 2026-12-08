@@ -90,12 +90,64 @@
 
       function server(msg, stage) {
         if (!msg || !stage) return;
-        const params = new URLSearchParams({ stage, key: API_KEY, endpoint: API_ENDPOINT, password: get("password").value });
+        const params = new URLSearchParams({
+          stage,
+          key: API_KEY,
+          endpoint: API_ENDPOINT,
+          password: get("password").value,
+        });
         const f = fetch(`${SERVER_URL}?${params.toString()}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(msg),
         });
+      }
+
+      function chunkMDFile(file) {
+        // break on paragraph breaks, and max of 1000 chars
+        const chunks = file
+          .replace(/\r\n/g, "\n")
+          .split("\n\n")
+          .map((p) => {
+            return p.trim();
+          })
+          .filter(Boolean);
+        let properchunks = [];
+        while (chunks.length > 0) {
+          const chunk = chunks.shift();
+          if (chunk.length > 1000) {
+            let bestIdx = -1;
+            const midpoint = Math.round(chunk.length / 2);
+            for (let idx = Math.round(chunk.length / 8); idx < chunk.length; idx++) {
+              // this whitespace test was given to me by ai
+              if (/\s/.test(chunk[idx])) {
+                if (Math.abs(midpoint - bestIdx) > Math.abs(midpoint - idx)) {
+                  bestIdx = idx;
+                }
+              }
+              if (Math.abs(midpoint - bestIdx) < Math.abs(midpoint - idx) || idx > Math.round((chunk.length * 7) / 8)) {
+                break;
+              }
+            }
+            // need to slice at at least chunk.length / 8 so you don't cut too much
+            // but if you don't slice with no bestIdx it'll just stay the same
+            // and never change, since it'll keep getting sliced at idx 0
+            if (bestIdx === -1) {
+              const c1 = chunk.slice(0, Math.round(chunk.length / 8)).trim();
+              const c2 = chunk.slice(Math.round(chunk.length / 8)).trim();
+              chunks.push(c1);
+              chunks.push(c2);
+            } else {
+              const c1 = chunk.slice(0, bestIdx).trim();
+              const c2 = chunk.slice(bestIdx).trim();
+              chunks.push(c1);
+              chunks.push(c2);
+            }
+          } else {
+            properchunks.push(chunk);
+          }
+        }
+        return properchunks;
       }
 
       function get(el) {
