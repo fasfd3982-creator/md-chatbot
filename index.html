@@ -34,7 +34,11 @@
     <script>
       API_KEY = null;
       API_ENDPOINT = null;
-      MODELS_TO_USE = [["liquid/lfm-2.5-24b-a2b", "deepseek/deepseek-v4-flash"], ["~anthropic/claude-haiku-latest", "openai/gpt-6-luna"], ["~anthropic/claude-sonnet-latest"]];
+      MODELS_TO_USE = [
+        ["google/gemini-2.5-flash-lite", "google/gemini-3.1-flash-lite" /*"liquid/lfm-2.5-24b-a2b", "deepseek/deepseek-v4-flash"*/],
+        ["~anthropic/claude-haiku-latest" /*"openai/gpt-6-luna"*/],
+        ["~anthropic/claude-sonnet-latest"],
+      ];
       SERVER_URL = "http://localhost:3493";
       // this function written by me
       function checkType(file) {

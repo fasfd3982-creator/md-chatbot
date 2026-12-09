@@ -9,7 +9,19 @@ async function promptAI({ models, tools = null, messages, apiKey, apiEndpoint, m
     temperature,
     ...(tools && { tools }),
     ...(jsonMode && { response_format: { type: "json_object" } }),
-    ...(isOR ? { models, ...(zdr && { provider: { zdr: true, data_collection: "deny", allow_fallbacks: false } }) } : { model: models[0] }),
+    ...(isOR
+      ? {
+          models,
+          ...(zdr && {
+            provider: {
+              zdr: true,
+              data_collection: "deny",
+              allow_fallbacks: false,
+              only: ["Google Vertex", "Anthropic"], // Strictly first-party Vertex + Anthropic ZDR only!
+            },
+          }),
+        }
+      : { model: models[0] }),
   };
 
   const res = await fetch(url, {
