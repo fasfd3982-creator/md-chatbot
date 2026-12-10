@@ -130,6 +130,7 @@ function flattenDir(dir) {
 }
 
 function server(msg, stage) {
+  console.log(msg, stage);
   if (!msg || !stage) return;
   const params = new URLSearchParams({
     stage,
@@ -207,12 +208,15 @@ function updateDirectoryTexts() {
 function save() {
   setIdb("inputDir", input);
   setIdb("outputDir", output);
+  setIdb("dayShift", dayShift);
 }
 
 let inputContents = input ? await readDir(input) : {};
 let outputContents = output ? await readDir(output) : {};
 console.log(input, output);
 console.log(inputContents, outputContents);
+
+const dayShift = (await getIdb("dayShift")) || Math.floor(45 * 7 * Math.floor(Math.random() * 3 + 1)) + Math.floor(15 * Math.random());
 
 async function pickInputFolder() {
   // since you only need to read the input folder not write to it as well ykyk
@@ -248,27 +252,38 @@ async function censor() {
   chunks = shuffle(chunks);
   const newFiles = {};
   // this helper function is ai
-  const shiftDate = (ymd, delta = 0, offset = 140) => new Date(Date.parse(`${ymd}T12:00:00Z`) + (delta + offset) * 864e5).toISOString().slice(0, 10);
+  const shiftDate = (ymd, delta = 0, offset = dayShift) => new Date(Date.parse(`${ymd}T12:00:00Z`) + (delta + offset) * 864e5).toISOString().slice(0, 10);
   const numbers = {};
   for (const c of chunks) {
-    const raw = await server({ chunk: c.chunk }, 0);
+    const raw = await server({ chunk: c.chunk, models: MODELS_TO_USE }, 1);
     let piis = (JSON.parse(raw).pii || []).sort((a, b) => b.text.length - a.text.length);
     let censoredChunk = c.chunk;
     const i = c.i;
     const date = c.name.slice(0, 10);
     for (const pii of piis) {
+      // so what you want to do - for each type of PII, assign each unique text for it a number
+      let number = 1;
       if (!numbers[pii.type.toUpperCase()]) {
-        numbers[pii.type.toUpperCase()] = 1;
+        numbers[pii.type.toUpperCase()] = [{ name: pii.text.toUpperCase(), number: 1 }];
       } else {
-        numbers[pii.type.toUpperCase()] += 1;
+        let found = false;
+        for (const item of numbers[pii.type.toUpperCase()]) {
+          number += 1;
+          if (item.name === pii.text.toUpperCase()) {
+            number = item.number;
+            found = true;
+          }
+        }
+        number = numbers[pii.type.toUpperCase()].length + 1;
+        if (!found) numbers[pii.type.toUpperCase()].push({ name: pii.text.toUpperCase(), number });
       }
       // this regex logic is ai
       const regex = new RegExp(`\\b${pii.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
 
       if (pii.type.toLowerCase() === "date") {
-        censoredChunk = censoredChunk.replace(regex, shiftDate(date, Number(pii.daysFromEntry)));
+        censoredChunk = censoredChunk.replace(regex, shiftDate(date, Number(pii.daysFromEntry), shift));
       } else {
-        censoredChunk = censoredChunk.replace(regex, `[${pii.type.toUpperCase()}_${numbers[pii.type.toUpperCase()]}]`);
+        censoredChunk = censoredChunk.replace(regex, `[${pii.type.toUpperCase()}_${number}]`);
       }
     }
     if (!newFiles[c.name]) newFiles[c.name] = [];

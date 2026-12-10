@@ -8,7 +8,12 @@ async function promptAI({ models, tools = null, messages, apiKey, apiEndpoint, m
     max_tokens: maxTokens,
     temperature,
     ...(tools && { tools }),
-    ...(jsonMode && { response_format: { type: "json_object" } }),
+    ...(jsonMode && {
+      response_format: {
+        type: "json_schema",
+        json_schema,
+      },
+    }),
     ...(isOR
       ? {
           models,
@@ -49,6 +54,15 @@ const ENDPOINT = process.env.ENDPOINT;
 
 http
   .createServer(async (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "http://localhost:5500");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+
+    if (req.method === "OPTIONS") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
     const url = new URL(req.url, `http://${req.headers.host}`);
 
     // Access pathname (e.g. "/api") and query params (e.g. "?key=123")
@@ -91,6 +105,8 @@ http
     const models = data.models;
     const stage = getParam("stage");
 
+    console.log(data);
+
     if (key === API_KEY && getParam("password") !== process.env.PASSWORD) {
       res.writeHead(403, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "Invalid password/No API Key provided" }));
@@ -104,10 +120,69 @@ http
         case 1: {
           response = await promptAI({
             models: models[stage - 1],
+            json_schema: {
+              name: "pii_extraction",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  pii: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        text: { type: "string" },
+                        type: { type: "string" },
+                        formattedDate: { type: "string", nullable: true },
+                      },
+                      required: ["text", "type", "formattedDate"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["pii"],
+                additionalProperties: false,
+              },
+            },
             messages: [
               {
                 role: "system",
-                content: `Remove all Personally Identifiable Information from this text. All names, locations, and other information that can identify a person should be removed. Keep generic/unspecific names for context, such as games, public tools, etc. If unsure about whether something counts as generic/unspecific, or if it can compromise privacy, censor it for safety. Return all dates as well, as an object containing the date, however it exists in the text. For dates, also calculate the amount of days between the day the text was written (provided) and the date, and add a "daysFromEntry" parameter. Do not censor/flag any names of days, such as "monday". Return exact substrings as they appear in the text so they can be replaced. Respond in a JSON object. The object should contain one entry, with "pii" as the key and an array of censoring objects. Each object should be formatted like this: {"text": "the name/location/phrase to be censored", "type": "what type of information it is - a name, location, etc. Use only one-word phrases"}. Example: In the sentence 'The date is 12/06/2026. On Saturday, I went over to John's house. He lives in Northern Alabama. After that, we played Super Smash Bros. Yesterday was December 5, 2026.' should return {"pii": [{"text": "John", "type": "Name"}, {"text": "Northern Alabama", "type": "Location"}, {"text": "12/06/2026", "type": "Date", "daysFromEntry": "0"}, {"text": "December 5, 2026", "type": "Date", "daysFromEntry": "-1"}]}. John and Northern Alabama are names and locations, so those would be removed. 12/06/2026 and December 5, 2026 are dates, and so should be removed. 12/06/2026 is the date of writing, and so is 0 days from entry. December 5, 2026 is one day before the day of writing, and so days from entry is -1. Saturday is the name of a day, and thus should stay. Super Smash Bros is a generic name and provides context without compromising privacy, so it should stay.`,
+                content: `
+Censor the text provided by the user. Censor out all PII, and return a JSON object.
+The JSON object should be formatted as seen below. 
+Dates:
+Relative dates such as Tomorrow, or 2 weeks ago, should not be removed.
+Partial dates such as July 4th or December 2026 should be removed if they contain a year.
+- For partial dates not not containing a year, such as July 4th, should not be removed.
+- For partial dates containing a year, such as December 2026, should be removed. In that case, only censor the year (2026) and provide only the year for formattedDate. 
+{
+  "pii": 
+  [
+    {
+      "type": "The type of word. Pick from this list: Person, Location, Date, Contact, Identifier, Year Other (Description). For Other (Description), insert a one-word description of the censored text in (Description), such as Other (School).",
+      "formattedDate": "If the value is a date, this should be a string formatted as YYYY-MM-DD. If the value is not a date, return null",
+      "text": "The base entity with possessive suffixes removed" 
+    }
+  ]
+}
+For example, with "
+Date: 6/13/2026. Yesterday, I went to John's house. 
+It's a long drive, since he lives in Northern Alabama, whereas I live in Minnesota. 
+That's why I flew. I remember last year, on December 3rd, 2025, when we met up and 
+played Super Smash Bros.", the JSON value returned should be 
+{ 
+"pii": [ 
+{ "text": "John", "type": "Person", "formattedDate": null },
+{ "text": "6/13/2026", "type": "Date", "formattedDate": "2026-06-13" },
+{ "text": "Northern Alabama", "type": "Location", "formattedDate": null },
+{ "text": "Minnesota", "type": "Location", "formattedDate": null },
+{ "text": "December 3rd, 2025", "type": "Date", "formattedDate": "2025-12-03" } 
+]
+}
+In the text provided, it said "John's". However, "'s" is a possessive suffix, and so should be removed.
+Yesterday is a relative date, and so should stay.
+Super Smash Bros is a generic piece of context, and so should stay, as it cannot help someone be identified.
+`,
               },
               {
                 role: "user",
@@ -128,7 +203,7 @@ http
             messages: [
               {
                 role: "system",
-                content: `Summarize the provided entry. Be objective, and note all matters of importance, interesting things, or unusual things. Provide a 2-4 sentence summary, as well as other parameters. The response should be a JSON object, formatted like this: {"summary": "text", "unusualness": 6, "interestingness": 3, "coolness": 2, "fun": 7, "themes": ["theme 1", "theme 2"], "mood": "oneword"}. For coolness, interestingness, unusualness, and fun, provide objective entries based on the day's events, as a number between 1 and 10. For themes, provide an array of words or phrases that were general themes of the day; e.g. ["coding", "chipotle", "friends"]. If a ## Links section is provided, include all links as themes. For mood, provide a one-word description for the general mood; e.g. "fun", "bored", "chill". When writing summaries, preserve all bracketed tags, such as [PERSON_1] or [LOCATION_3] as they are. `,
+                content: `Summarize the provided entry. Be objective, and note the most important, interesting, or unusual events, interesting things, or unusual things. Provide a 2-4 sentence summary, as well as other parameters. The response should be a JSON object. For coolness, interestingness, unusualness, and fun, provide objective scores based on the day's events, as a number between 1 and 10. Use these anchors: 1 = completely routine/mundane, 5 = moderately notable, 10 = once-in-a-year standout. For themes, provide an array of words or phrases that were general themes of the day; e.g. ["coding", "chipotle", "friends"]. If a ## Links section is provided, include all links as themes. For mood, provide a one-word description for the general mood; e.g. "fun", "bored", "chill". When writing summaries, preserve all bracketed tags, such as [PERSON_1] or [LOCATION_3] as they are. `,
               },
               {
                 role: "user",
@@ -139,6 +214,24 @@ http
             apiEndpoint: endpoint,
             maxTokens: 750,
             jsonMode: true,
+            json_schema: {
+              name: "summary",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  summary: { type: "string" },
+                  unusualness: { type: "number", description: "Score from 1 to 10" },
+                  interestingness: { type: "number", description: "Score from 1 to 10" },
+                  coolness: { type: "number", description: "Score from 1 to 10" },
+                  fun: { type: "number", description: "Score from 1 to 10" },
+                  mood: { type: "string" },
+                  themes: { type: "array", items: { type: "string" } },
+                },
+                required: ["summary", "unusualness", "interestingness", "coolness", "fun", "mood", "themes"],
+                additionalProperties: false,
+              },
+            },
           });
           break;
         }
