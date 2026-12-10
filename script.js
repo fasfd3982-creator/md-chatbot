@@ -137,6 +137,7 @@ function server(msg, stage) {
     endpoint: API_ENDPOINT,
     password: get("password").value,
   });
+  msg.models = MODELS_TO_USE;
   const f = fetch(`${SERVER_URL}?${params.toString()}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -208,19 +209,77 @@ function save() {
   setIdb("outputDir", output);
 }
 
+let inputContents = input ? await readDir(input) : {};
+let outputContents = output ? await readDir(output) : {};
 console.log(input, output);
-let inputContents = input ? readDir(input) : {};
-let outputContents = output ? readDir(output) : {};
+console.log(inputContents, outputContents);
 
 async function pickInputFolder() {
   // since you only need to read the input folder not write to it as well ykyk
   input = await window.showDirectoryPicker({ mode: "read" });
-  inputContents = input ? readDir(input) : {};
+  inputContents = input ? await readDir(input) : {};
+  console.log(input, inputContents);
+  save();
 }
 
 async function pickOutputFolder() {
   output = await window.showDirectoryPicker({ mode: "readwrite" });
-  outputContents = output ? readDir(output) : {};
+  outputContents = output ? await readDir(output) : {};
+  console.log(output, outputContents);
+  save();
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const newSpot = Math.floor(Math.random() * (i + 1));
+    [arr[newSpot], arr[i]] = [arr[i], arr[newSpot]];
+  }
+  return arr;
+}
+
+async function censor() {
+  let chunks = [];
+  for (const file of flattenDir(inputContents)) {
+    for (let i = 0; i < chunkMDFile(file.content).length; i++) {
+      const c = chunkMDFile(file.content)[i];
+      chunks.push({ name: file.name, lastModified: file.lastModified, chunk: c, i });
+    }
+  }
+  chunks = shuffle(chunks);
+  const newFiles = {};
+  // this helper function is ai
+  const shiftDate = (ymd, delta = 0, offset = 140) => new Date(Date.parse(`${ymd}T12:00:00Z`) + (delta + offset) * 864e5).toISOString().slice(0, 10);
+  const numbers = {};
+  for (const c of chunks) {
+    const raw = await server({ chunk: c.chunk }, 0);
+    let piis = (JSON.parse(raw).pii || []).sort((a, b) => b.text.length - a.text.length);
+    let censoredChunk = c.chunk;
+    const i = c.i;
+    const date = c.name.slice(0, 10);
+    for (const pii of piis) {
+      if (!numbers[pii.type.toUpperCase()]) {
+        numbers[pii.type.toUpperCase()] = 1;
+      } else {
+        numbers[pii.type.toUpperCase()] += 1;
+      }
+      // this regex logic is ai
+      const regex = new RegExp(`\\b${pii.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
+
+      if (pii.type.toLowerCase() === "date") {
+        censoredChunk = censoredChunk.replace(regex, shiftDate(date, Number(pii.daysFromEntry)));
+      } else {
+        censoredChunk = censoredChunk.replace(regex, `[${pii.type.toUpperCase()}_${numbers[pii.type.toUpperCase()]}]`);
+      }
+    }
+    if (!newFiles[c.name]) newFiles[c.name] = [];
+    newFiles[c.name][i + 1] = censoredChunk;
+    newFiles[c.name][0] = date;
+  }
+
+  const formattedFiles = [];
+  for (const chunks of Object.values(newFiles)) {
+    formattedFiles.push({ content: chunks.join("\n\n"), date: chunks[0] });
+  }
 }
 
 //#endregion
@@ -239,7 +298,10 @@ function setupEventListeners() {
   for (const e of eventListeners) {
     if (!get(e.id) || typeof e.f !== "function") continue;
     get(e.id).addEventListener(e?.t || "click", e.f);
+    console.log("added ", e.f, "to", e.id);
   }
 }
+
+setupEventListeners();
 
 //#endregion
