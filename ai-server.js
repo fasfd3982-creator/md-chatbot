@@ -1,4 +1,4 @@
-async function promptAI({ models, tools = null, messages, apiKey, apiEndpoint, maxTokens = 1024, zdr = true, jsonMode = false, temperature = 0.2 }) {
+async function promptAI({ models, json_schema, tools = null, messages, apiKey, apiEndpoint, maxTokens = 1024, zdr = true, jsonMode = false, temperature = 0.2 }) {
   const base = apiEndpoint.replace(/\/+$/, "");
   const url = base.endsWith("/chat/completions") ? base : `${base}/chat/completions`;
   const isOR = url.includes("openrouter.ai");
@@ -103,7 +103,7 @@ http
     const key = getParam("key") === "null" ? API_KEY : getParam("key") || API_KEY;
     const endpoint = getParam("endpoint") === "null" ? ENDPOINT : getParam("endpoint") || ENDPOINT;
     const models = data.models;
-    const stage = getParam("stage");
+    const stage = Number(getParam("stage"));
 
     console.log(data);
 
@@ -113,12 +113,14 @@ http
       return;
     }
 
+    console.log("passed API key / password check");
+
     try {
-      let response;
       switch (stage) {
         // stage 1 is censoring
         case 1: {
-          response = await promptAI({
+          console.log("case 1");
+          const raw = await promptAI({
             models: models[stage - 1],
             json_schema: {
               name: "pii_extraction",
@@ -194,7 +196,10 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
             maxTokens: 300,
             jsonMode: true,
           });
-          break;
+          const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(parsed));
+          return;
         }
         // stage 2 is full-file summarizing
         case 2: {
@@ -275,10 +280,11 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
           });
         }
       }
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ response }));
+      res.writeHead(400, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: `Unknown stage: ${stage}` }));
       return;
     } catch (err) {
+      console.log(err.message);
       res.writeHead(500, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: err.message }));
       return;

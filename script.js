@@ -129,7 +129,7 @@ function flattenDir(dir) {
   return f;
 }
 
-function server(msg, stage) {
+async function server(msg, stage) {
   console.log(msg, stage);
   if (!msg || !stage) return;
   const params = new URLSearchParams({
@@ -139,11 +139,14 @@ function server(msg, stage) {
     password: get("password").value,
   });
   msg.models = MODELS_TO_USE;
-  const f = fetch(`${SERVER_URL}?${params.toString()}`, {
+  const f = await fetch(`${SERVER_URL}?${params.toString()}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(msg),
   });
+  const res = await f.json();
+  console.log("response", res);
+  return res;
 }
 
 function chunkMDFile(file) {
@@ -252,11 +255,19 @@ async function censor() {
   chunks = shuffle(chunks);
   const newFiles = {};
   // this helper function is ai
-  const shiftDate = (ymd, delta = 0, offset = dayShift) => new Date(Date.parse(`${ymd}T12:00:00Z`) + (delta + offset) * 864e5).toISOString().slice(0, 10);
+  const shiftDate = (ymd, delta = 0, offset = dayShift) => {
+    console.log(ymd, delta, offset);
+    const r = new Date(Date.parse(`${ymd}T12:00:00Z`) + (delta + offset) * 864e5).toISOString().slice(0, 10);
+    console.log(r);
+    return r;
+  };
+  const getDaysDiff = (ymd) => {
+    return Math.round((Date.parse(`${ymd}T12:00:00Z`) - Date.now()) / 864e5);
+  };
   const numbers = {};
   for (const c of chunks) {
     const raw = await server({ chunk: c.chunk, models: MODELS_TO_USE }, 1);
-    let piis = (JSON.parse(raw).pii || []).sort((a, b) => b.text.length - a.text.length);
+    let piis = (raw.pii || []).sort((a, b) => b.text.length - a.text.length);
     let censoredChunk = c.chunk;
     const i = c.i;
     const date = c.name.slice(0, 10);
@@ -281,7 +292,7 @@ async function censor() {
       const regex = new RegExp(`\\b${pii.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
 
       if (pii.type.toLowerCase() === "date") {
-        censoredChunk = censoredChunk.replace(regex, shiftDate(date, Number(pii.daysFromEntry), shift));
+        censoredChunk = censoredChunk.replace(regex, shiftDate(date, Number(pii.daysFromEntry)));
       } else {
         censoredChunk = censoredChunk.replace(regex, `[${pii.type.toUpperCase()}_${number}]`);
       }
@@ -294,6 +305,10 @@ async function censor() {
   const formattedFiles = [];
   for (const chunks of Object.values(newFiles)) {
     formattedFiles.push({ content: chunks.join("\n\n"), date: chunks[0] });
+  }
+
+  for (const file of formattedFiles) {
+    await writeFile(output, file.date + ".md", file.content);
   }
 }
 
