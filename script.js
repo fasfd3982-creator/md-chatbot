@@ -37,6 +37,7 @@ const tx = async (mode, fn) => {
 const setIdb = (k, v) => tx("readwrite", (s) => s.put(v, k));
 const getIdb = (k) => tx("readonly", (s) => s.get(k));
 const delIdb = (k) => tx("readwrite", (s) => s.delete(k));
+
 // my own helpers
 function get(el) {
   return document.getElementById(el);
@@ -220,6 +221,7 @@ console.log(input, output);
 console.log(inputContents, outputContents);
 
 const dayShift = (await getIdb("dayShift")) || Math.floor(45 * 7 * Math.floor(Math.random() * 3 + 1)) + Math.floor(15 * Math.random());
+setIdb("dayShift", dayShift);
 
 async function pickInputFolder() {
   // since you only need to read the input folder not write to it as well ykyk
@@ -265,41 +267,58 @@ async function censor() {
     return Math.round((Date.parse(`${ymd}T12:00:00Z`) - Date.now()) / 864e5);
   };
   const numbers = {};
+
   for (const c of chunks) {
-    const raw = await server({ chunk: c.chunk, models: MODELS_TO_USE }, 1);
-    let piis = (raw.pii || []).sort((a, b) => b.text.length - a.text.length);
-    let censoredChunk = c.chunk;
-    const i = c.i;
-    const date = c.name.slice(0, 10);
-    for (const pii of piis) {
-      // so what you want to do - for each type of PII, assign each unique text for it a number
-      let number = 1;
-      if (!numbers[pii.type.toUpperCase()]) {
-        numbers[pii.type.toUpperCase()] = [{ name: pii.text.toUpperCase(), number: 1 }];
-      } else {
-        let found = false;
-        for (const item of numbers[pii.type.toUpperCase()]) {
-          number += 1;
-          if (item.name === pii.text.toUpperCase()) {
-            number = item.number;
-            found = true;
+    try {
+      const raw = await server({ chunk: c.chunk, models: MODELS_TO_USE }, 1);
+      let piis = (raw.pii || []).sort((a, b) => b.text.length - a.text.length);
+      let censoredChunk = c.chunk;
+      const i = c.i;
+      const date = c.name.slice(0, 10);
+      for (const pii of piis) {
+        // so what you want to do - for each type of PII, assign each unique text for it a number
+        let number = 1;
+        if (!pii.type) pii.type = "UNSPECIFIED_TYPE";
+        if (pii.type.toUpperCase().includes("OTHER")) pii.type.replace("OTHER (", "").replace(")", "");
+        if (!numbers[pii.type.toUpperCase()]) {
+          numbers[pii.type.toUpperCase()] = [{ name: pii.text.toUpperCase(), number: 1 }];
+        } else {
+          let found = false;
+          for (const item of numbers[pii.type.toUpperCase()]) {
+            number += 1;
+            if (item.name === pii.text.toUpperCase()) {
+              number = item.number;
+              found = true;
+            }
+          }
+
+          if (!found) {
+            number = numbers[pii.type.toUpperCase()].length + 1;
+            numbers[pii.type.toUpperCase()].push({ name: pii.text.toUpperCase(), number });
           }
         }
-        number = numbers[pii.type.toUpperCase()].length + 1;
-        if (!found) numbers[pii.type.toUpperCase()].push({ name: pii.text.toUpperCase(), number });
-      }
-      // this regex logic is ai
-      const regex = new RegExp(`\\b${pii.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
+        // this regex logic is ai
+        const escaped = pii.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const prefix = /^\w/.test(pii.text) ? "(?<!\\w)" : "";
+        const suffix = /\w$/.test(pii.text) ? "(?!\\w)" : "";
+        const regex = new RegExp(`${prefix}${escaped}${suffix}`, "gi");
 
-      if (pii.type.toLowerCase() === "date") {
-        censoredChunk = censoredChunk.replace(regex, shiftDate(date, Number(pii.daysFromEntry)));
-      } else {
-        censoredChunk = censoredChunk.replace(regex, `[${pii.type.toUpperCase()}_${number}]`);
+        if (pii.type.toLowerCase() === "date" && pii.formattedDate) {
+          try {
+            censoredChunk = censoredChunk.replace(regex, shiftDate(date, getDaysDiff(pii.formattedDate)));
+          } catch {
+            censoredChunk = censoredChunk.replace(regex, `[${pii.type.toUpperCase()}_${number}]`);
+          }
+        } else {
+          censoredChunk = censoredChunk.replace(regex, `[${pii.type.toUpperCase()}_${number}]`);
+        }
       }
+      if (!newFiles[c.name]) newFiles[c.name] = [];
+      newFiles[c.name][i + 1] = censoredChunk;
+      newFiles[c.name][0] = shiftDate(date, 0);
+    } catch (err) {
+      console.log(err.message);
     }
-    if (!newFiles[c.name]) newFiles[c.name] = [];
-    newFiles[c.name][i + 1] = censoredChunk;
-    newFiles[c.name][0] = date;
   }
 
   const formattedFiles = [];

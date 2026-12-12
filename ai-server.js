@@ -54,7 +54,7 @@ const ENDPOINT = process.env.ENDPOINT;
 
 http
   .createServer(async (req, res) => {
-    res.setHeader("Access-Control-Allow-Origin", "http://localhost:5500");
+    res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
@@ -135,7 +135,7 @@ http
                       properties: {
                         text: { type: "string" },
                         type: { type: "string" },
-                        formattedDate: { type: "string", nullable: true },
+                        formattedDate: { type: ["string", "null"] },
                       },
                       required: ["text", "type", "formattedDate"],
                       additionalProperties: false,
@@ -156,12 +156,13 @@ Dates:
 Relative dates such as Tomorrow, or 2 weeks ago, should not be removed.
 Partial dates such as July 4th or December 2026 should be removed if they contain a year.
 - For partial dates not not containing a year, such as July 4th, should not be removed.
-- For partial dates containing a year, such as December 2026, should be removed. In that case, only censor the year (2026) and provide only the year for formattedDate. 
+- For partial dates containing a year, such as December 2026, should be removed. In that case, only censor the year (2026) and provide only the year for formattedDate.
+Furthermore, censor all niche details that could point towards a location or other PII, such as a transit line. For niche details, use Other (Description) in "type".
 {
   "pii": 
   [
     {
-      "type": "The type of word. Pick from this list: Person, Location, Date, Contact, Identifier, Year Other (Description). For Other (Description), insert a one-word description of the censored text in (Description), such as Other (School).",
+      "type": "The type of word. Pick from this list: Person, Location, Date, Contact, Identifier, Year, Other (Description). For Other (Description), insert a one-word description of the censored text in (Description), such as Other (School).",
       "formattedDate": "If the value is a date, this should be a string formatted as YYYY-MM-DD. If the value is not a date, return null",
       "text": "The base entity with possessive suffixes removed" 
     }
@@ -171,14 +172,15 @@ For example, with "
 Date: 6/13/2026. Yesterday, I went to John's house. 
 It's a long drive, since he lives in Northern Alabama, whereas I live in Minnesota. 
 That's why I flew. I remember last year, on December 3rd, 2025, when we met up and 
-played Super Smash Bros.", the JSON value returned should be 
+played Super Smash Bros. I think that was when we took the Blue Line.", the JSON value returned should be 
 { 
 "pii": [ 
 { "text": "John", "type": "Person", "formattedDate": null },
 { "text": "6/13/2026", "type": "Date", "formattedDate": "2026-06-13" },
 { "text": "Northern Alabama", "type": "Location", "formattedDate": null },
 { "text": "Minnesota", "type": "Location", "formattedDate": null },
-{ "text": "December 3rd, 2025", "type": "Date", "formattedDate": "2025-12-03" } 
+{ "text": "December 3rd, 2025", "type": "Date", "formattedDate": "2025-12-03" },
+{ "text": "Blue Line", "type": "Other (Transit)", "formattedDate": null }
 ]
 }
 In the text provided, it said "John's". However, "'s" is a possessive suffix, and so should be removed.
