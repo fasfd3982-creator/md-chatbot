@@ -155,15 +155,17 @@ The JSON object should be formatted as seen below.
 Dates:
 Relative dates such as Tomorrow, or 2 weeks ago, should not be removed.
 Partial dates such as July 4th or December 2026 should be removed if they contain a year.
-- For partial dates not not containing a year, such as July 4th, should not be removed.
+- For partial dates not containing a year, such as July 4th, should not be removed.
 - For partial dates containing a year, such as December 2026, should be removed. In that case, only censor the year (2026) and provide only the year for formattedDate.
-Furthermore, censor all niche details that could point towards a location or other PII, such as a transit line. For niche details, use Other (Description) in "type".
+Furthermore, censor only specific local or private details that could identify someone or their location, such as a transit line, specific school name, or specific local business. 
+Do NOT censor general software, apps, games, school subjects, sports, hobbies, days of the week, or generic places (like "library" or "school"). For specific local or private details, use Other (Description) in "type".
+Treat words inside double brackets like [[...]] the exact same way—do NOT censor them if they refer to general hobbies, sports, software, clubs, or school topics.
 {
   "pii": 
   [
     {
       "type": "The type of word. Pick from this list: Person, Location, Date, Contact, Identifier, Year, Other (Description). For Other (Description), insert a one-word description of the censored text in (Description), such as Other (School).",
-      "formattedDate": "If the value is a date, this should be a string formatted as YYYY-MM-DD. If the value is not a date, return null",
+      "formattedDate": "If the value is a Date, format as YYYY-MM-DD. If the value is a Year, format as YYYY. Otherwise, return null",
       "text": "The base entity with possessive suffixes removed" 
     }
   ]
@@ -185,7 +187,7 @@ played Super Smash Bros. I think that was when we took the Blue Line.", the JSON
 }
 In the text provided, it said "John's". However, "'s" is a possessive suffix, and so should be removed.
 Yesterday is a relative date, and so should stay.
-Super Smash Bros is a generic piece of context, and so should stay, as it cannot help someone be identified.
+Super Smash Bros is a generic piece of context, and so should stay, as it cannot help someone be identified. Similarly, generic words like "Spanish", "Karate", "OnShape", or "Wednesday" are general context and should stay.
 `,
               },
               {

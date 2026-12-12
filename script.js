@@ -3,40 +3,34 @@
 //////////////////////
 //#region Helper Functions
 
-// ai helper
-const dbp = new Promise((res, rej) => {
-  const r = indexedDB.open("db", 1);
-  r.onupgradeneeded = () => {
-    if (!r.result.objectStoreNames.contains("s")) {
-      r.result.createObjectStore("s");
-    }
-  };
-  r.onsuccess = () => res(r.result);
-  r.onerror = () => rej(r.error);
-  r.onblocked = () => rej(new Error("IndexedDB upgrade blocked by another tab"));
-});
+async function writeSettings(k, v) {
+  if (!k || !v) return;
+  if (!output) {
+    console.warn("No output directory configured, no data is being saved!");
+    return;
+  }
+  if (!outputContents) outputContents = readDir(output);
+  if (v instanceof FileSystemDirectoryHandle) {
+    setIdb(k, v);
+    return;
+  }
+  console.log(outputContents.files["SETTINGS.JSON"]);
+  const jsonData = JSON.parse(outputContents.files["SETTINGS.JSON"].content);
+  if (!jsonData) {
+    await writeFile(output, "SETTINGS.JSON", JSON.stringify({ k: v }));
+    return;
+  }
+  jsonData[k] = v;
+  writeFile(output, "SETTINGS.JSON", JSON.stringify(jsonData));
+}
 
-const tx = async (mode, fn) => {
-  const db = await dbp;
-  return new Promise((res, rej) => {
-    const t = db.transaction("s", mode);
-    let value;
-    const req = fn(t.objectStore("s"));
-    if (req) {
-      req.onsuccess = () => {
-        value = req.result;
-      };
-      req.onerror = () => rej(req.error);
-    }
-    t.oncomplete = () => res(value);
-    t.onerror = () => rej(t.error);
-    t.onabort = () => rej(t.error ?? new Error("IndexedDB transaction aborted"));
-  });
-};
-
-const setIdb = (k, v) => tx("readwrite", (s) => s.put(v, k));
-const getIdb = (k) => tx("readonly", (s) => s.get(k));
-const delIdb = (k) => tx("readwrite", (s) => s.delete(k));
+async function readSettings(k) {
+  if (["inputDir", "outputDir"].includes(k)) return await getIdb(k);
+  if (typeof outputContents === "undefined") return undefined;
+  if (!outputContents.files) return undefined;
+  console.log(outputContents.files);
+  return JSON.parse(outputContents.files["SETTINGS.JSON"].content)[k];
+}
 
 // my own helpers
 function get(el) {
@@ -47,6 +41,62 @@ function make(type) {
   return document.createElement(type);
 }
 
+// ai helpers for indexedDB, just for a few settings
+// reason for this is that you can't store fileDirectorySystemHandles in JSON files,
+// so need to store just those in indexedDB, other things will be in the JSON setting file
+const db = (m, k, v) =>
+  new Promise((r, j) => {
+    const q = indexedDB.open("db", 1);
+    q.onupgradeneeded = () => q.result.createObjectStore("s");
+    q.onsuccess = () => {
+      const t = q.result.transaction("s", m).objectStore("s");
+      const x = m === "readwrite" ? t.put(v, k) : t.get(k);
+      x.onsuccess = () => r(x.result);
+      x.onerror = () => j(x.error);
+    };
+    q.onerror = () => j(q.error);
+  });
+
+// Clean aliases
+const setIdb = (k, v) => db("readwrite", k, v);
+const getIdb = (k) => db("readonly", k);
+
+//#endregion
+/////////////////////
+// INITIALIZE VARS //
+/////////////////////
+//#region Intialize Variables
+let inputContents, outputContents;
+
+let input = await readSettings("inputDir");
+let output = await readSettings("outputDir");
+
+function updateDirectoryTexts() {
+  if (input) {
+    get("pickInputFolder").textContent += " (currently " + input.name + ")";
+  }
+  if (output) {
+    get("pickOutputFolder").textContent += " (currently " + output.name + ")";
+  }
+}
+
+function save() {
+  updateDirectoryTexts();
+  writeSettings("inputDir", input);
+  writeSettings("outputDir", output);
+  writeSettings("dayShift", dayShift);
+}
+
+inputContents = input ? await readDir(input) : {};
+outputContents = output ? await readDir(output) : {};
+console.log(input, output);
+console.log(inputContents, outputContents);
+
+console.log(await readSettings("dayShift"));
+const dayShift = (await readSettings("dayShift")) || Math.floor(45 * 7 * Math.floor(Math.random() * 3 + 1)) + Math.floor(15 * Math.random());
+
+save();
+
 //#endregion
 /////////////////////////
 // DOM & HTML HANDLERS //
@@ -54,7 +104,7 @@ function make(type) {
 //#region DOM & HTML Handlers
 
 const list = get("chat-list");
-for (const item of Object.values(getIdb("chat-list"))) {
+for (const item of Object.values((await readSettings("chat-list")) || {})) {
   // [ { uuid: ..., display: ... } ... ]
   const d = make("div");
   d.dataset.uuid = item.uuid;
@@ -197,32 +247,6 @@ function chunkMDFile(file) {
   return properchunks;
 }
 
-let input = await getIdb("inputDir");
-let output = await getIdb("outputDir");
-
-function updateDirectoryTexts() {
-  if (input) {
-    get("inputFolder").textContent += " (currently " + input.name + ")";
-  }
-  if (output) {
-    get("outputFolder").textContent += " (currently " + output.name + ")";
-  }
-}
-
-function save() {
-  setIdb("inputDir", input);
-  setIdb("outputDir", output);
-  setIdb("dayShift", dayShift);
-}
-
-let inputContents = input ? await readDir(input) : {};
-let outputContents = output ? await readDir(output) : {};
-console.log(input, output);
-console.log(inputContents, outputContents);
-
-const dayShift = (await getIdb("dayShift")) || Math.floor(45 * 7 * Math.floor(Math.random() * 3 + 1)) + Math.floor(15 * Math.random());
-setIdb("dayShift", dayShift);
-
 async function pickInputFolder() {
   // since you only need to read the input folder not write to it as well ykyk
   input = await window.showDirectoryPicker({ mode: "read" });
@@ -248,10 +272,19 @@ function shuffle(arr) {
 
 async function censor() {
   let chunks = [];
-  for (const file of flattenDir(inputContents)) {
-    for (let i = 0; i < chunkMDFile(file.content).length; i++) {
-      const c = chunkMDFile(file.content)[i];
+  inputContents = await readDir(input);
+  console.log("running", inputContents, input);
+  const files = flattenDir(inputContents);
+  for (const file of files) {
+    const content = chunkMDFile(file.content);
+    for (let i = 0; i < content.length; i++) {
+      const c = content[i];
       chunks.push({ name: file.name, lastModified: file.lastModified, chunk: c, i });
+    }
+  }
+  const rewriteAll = confirm("Re-censor all files? If canceled, only updated/new ones will be censored");
+  if (!rewriteAll) {
+    for (const f of files) {
     }
   }
   chunks = shuffle(chunks);
@@ -268,8 +301,18 @@ async function censor() {
   };
   const numbers = {};
 
+  const updateDisplay = (current = chunksCensored, total = totalChunks, fileCount = totalFiles) => {
+    get("censoringStatus").textContent = current + " / " + total + " chunks censored (" + fileCount + " total files)";
+  };
+
+  const totalChunks = chunks.length;
+  const totalFiles = files.length;
+
+  let chunksCensored = 0;
+
   for (const c of chunks) {
     try {
+      chunksCensored += 1;
       const raw = await server({ chunk: c.chunk, models: MODELS_TO_USE }, 1);
       let piis = (raw.pii || []).sort((a, b) => b.text.length - a.text.length);
       let censoredChunk = c.chunk;
@@ -315,15 +358,19 @@ async function censor() {
       }
       if (!newFiles[c.name]) newFiles[c.name] = [];
       newFiles[c.name][i + 1] = censoredChunk;
-      newFiles[c.name][0] = shiftDate(date, 0);
+      newFiles[c.name][0] = date + "," + c.lastModified;
+      updateDisplay();
     } catch (err) {
+      chunksCensored -= 1;
       console.log(err.message);
     }
   }
 
   const formattedFiles = [];
   for (const chunks of Object.values(newFiles)) {
-    formattedFiles.push({ content: chunks.join("\n\n"), date: chunks[0] });
+    const d = shiftDate(chunks[0].split(",")[0], 0);
+    chunks[0] = d + "," + chunks[0].split(",")[1];
+    formattedFiles.push({ content: chunks.join("\n\n"), date: d });
   }
 
   for (const file of formattedFiles) {
