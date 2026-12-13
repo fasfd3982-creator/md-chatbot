@@ -71,12 +71,15 @@ let inputContents, outputContents;
 let input = await readSettings("inputDir");
 let output = await readSettings("outputDir");
 
+get("pickInputFolder").dataset.originalText = get("pickInputFolder").textContent;
+get("pickOutputFolder").dataset.originalText = get("pickOutputFolder").textContent;
+
 function updateDirectoryTexts() {
   if (input) {
-    get("pickInputFolder").textContent += " (currently " + input.name + ")";
+    get("pickInputFolder").textContent = get("pickInputFolder").dataset.originalText + " (currently " + input.name + ")";
   }
   if (output) {
-    get("pickOutputFolder").textContent += " (currently " + output.name + ")";
+    get("pickOutputFolder").textContent = get("pickOutputFolder").dataset.originalText + " (currently " + output.name + ")";
   }
 }
 
@@ -85,6 +88,8 @@ function save() {
   writeSettings("inputDir", input);
   writeSettings("outputDir", output);
   writeSettings("dayShift", dayShift);
+  writeSettings("lastModifiedUUIDS", lastModifiedUUIDS);
+  writeSettings("numbers", numbers);
 }
 
 inputContents = input ? await readDir(input) : {};
@@ -94,6 +99,10 @@ console.log(inputContents, outputContents);
 
 console.log(await readSettings("dayShift"));
 const dayShift = (await readSettings("dayShift")) || Math.floor(45 * 7 * Math.floor(Math.random() * 3 + 1)) + Math.floor(15 * Math.random());
+
+const lastModifiedUUIDS = (await readSettings("lastModifiedUUIDS")) ?? {}; // name: { lastModified: 17..., uuid: 34wkj... }
+
+let numbers = readSettings("numbers") ?? {};
 
 save();
 
@@ -270,26 +279,12 @@ function shuffle(arr) {
   return arr;
 }
 
-async function censor() {
-  let chunks = [];
-  inputContents = await readDir(input);
-  console.log("running", inputContents, input);
-  const files = flattenDir(inputContents);
-  for (const file of files) {
-    const content = chunkMDFile(file.content);
-    for (let i = 0; i < content.length; i++) {
-      const c = content[i];
-      chunks.push({ name: file.name, lastModified: file.lastModified, chunk: c, i });
-    }
-  }
-  const rewriteAll = confirm("Re-censor all files? If canceled, only updated/new ones will be censored");
-  if (!rewriteAll) {
-    for (const f of files) {
-    }
-  }
-  chunks = shuffle(chunks);
-  const newFiles = {};
-  // this helper function is ai
+let chunksCensored = 0;
+
+let newFiles = {};
+
+async function censorChunk(c, totalChunks, totalFiles) {
+  let newFiles = {};
   const shiftDate = (ymd, delta = 0, offset = dayShift) => {
     console.log(ymd, delta, offset);
     const r = new Date(Date.parse(`${ymd}T12:00:00Z`) + (delta + offset) * 864e5).toISOString().slice(0, 10);
@@ -299,82 +294,161 @@ async function censor() {
   const getDaysDiff = (ymd) => {
     return Math.round((Date.parse(`${ymd}T12:00:00Z`) - Date.now()) / 864e5);
   };
-  const numbers = {};
 
-  const updateDisplay = (current = chunksCensored, total = totalChunks, fileCount = totalFiles) => {
+  const updateDisplay = (i, current = chunksCensored, total = totalChunks, fileCount = totalFiles) => {
     get("censoringStatus").textContent = current + " / " + total + " chunks censored (" + fileCount + " total files)";
+  };
+  try {
+    const raw = await server({ chunk: c.chunk, models: MODELS_TO_USE }, 1);
+    chunksCensored += 1;
+    let piis = (raw.pii || []).sort((a, b) => b.text.length - a.text.length);
+    let censoredChunk = c.chunk;
+    const i = c.i;
+    const date = c.name.slice(0, 10);
+    for (const pii of piis) {
+      // so what you want to do - for each type of PII, assign each unique text for it a number
+      let number = 1;
+      if (!pii.type) pii.type = "UNSPECIFIED_TYPE";
+      if (pii.type.toUpperCase().includes("OTHER")) pii.type = pii.type.replace("OTHER (", "").replace(")", "");
+      if (!numbers[pii.type.toUpperCase()]) {
+        numbers[pii.type.toUpperCase()] = [{ name: pii.text.toUpperCase(), number: 1 }];
+      } else {
+        let found = false;
+        for (const item of numbers[pii.type.toUpperCase()]) {
+          number += 1;
+          if (item.name === pii.text.toUpperCase()) {
+            number = item.number;
+            found = true;
+          }
+        }
+
+        if (!found) {
+          number = numbers[pii.type.toUpperCase()].length + 1;
+          numbers[pii.type.toUpperCase()].push({ name: pii.text.toUpperCase(), number });
+        }
+      }
+      // this regex logic is ai
+      const escaped = pii.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const prefix = /^\w/.test(pii.text) ? "(?<!\\w)" : "";
+      const suffix = /\w$/.test(pii.text) ? "(?!\\w)" : "";
+      const regex = new RegExp(`${prefix}${escaped}${suffix}`, "gi");
+
+      if (pii.type.toLowerCase() === "date" && pii.formattedDate) {
+        try {
+          censoredChunk = censoredChunk.replace(regex, shiftDate(date, getDaysDiff(pii.formattedDate)));
+        } catch {
+          censoredChunk = censoredChunk.replace(regex, `[${pii.type.toUpperCase()}_${number}]`);
+        }
+      } else {
+        censoredChunk = censoredChunk.replace(regex, `[${pii.type.toUpperCase()}_${number}]`);
+      }
+    }
+    if (!newFiles[c.name]) newFiles[c.name] = [];
+    newFiles[c.name][i + 1] = censoredChunk;
+    newFiles[c.name][0] = date + "," + c.lastModified + "," + c.uuid;
+    updateDisplay();
+  } catch (err) {
+    chunksCensored -= 1;
+    console.log(err.message);
+  }
+
+  save();
+  return newFiles;
+}
+
+async function censorBatch(newFiles, cSet, totalChunks, totalFiles) {
+  const promises = [];
+  for (const c of cSet) {
+    promises.push(censorChunk(c, totalChunks, totalFiles));
+  }
+  const returns = await Promise.all(promises);
+  // now we have an array of all of the newFiles, so we have to combine them and combine them into the original newFiles as well
+  let newNewFiles = structuredClone(newFiles);
+  for (const nf of returns) {
+    for (const [k, v] of Object.entries(nf)) {
+      if (newNewFiles[k]) {
+        let mergedArray = [];
+        for (const j in newNewFiles[k]) {
+          mergedArray[j] = newNewFiles[k][j];
+        }
+        for (const j in v) {
+          mergedArray[j] = v[j];
+        }
+        newNewFiles[k] = mergedArray;
+        continue;
+      }
+      newNewFiles[k] = v;
+    }
+  }
+  return newNewFiles;
+}
+
+async function censor() {
+  let chunks = [];
+  inputContents = await readDir(input);
+  console.log("running", inputContents, input);
+  const files = flattenDir(inputContents);
+  const rewriteAll = confirm("Re-censor all files? If canceled, only updated/new ones will be censored");
+
+  for (let i = files.length - 1; i >= 0; i--) {
+    const f = files[i];
+    if (!lastModifiedUUIDS[f.name]) {
+      console.log("added uuid for " + f.name);
+      lastModifiedUUIDS[f.name] = { uuid: crypto.randomUUID(), lastModified: f.lastModified };
+      continue;
+    }
+    const lastM = f.lastModified;
+    if (typeof outputContents.files[lastModifiedUUIDS[f.name].uuid] === "undefined") continue;
+    const cachedLastM = outputContents.files[lastModifiedUUIDS[f.name].uuid].content.split(",")[1];
+    if (!rewriteAll) {
+      if (cachedLastM === lastM) files.splice(i, 1);
+    }
+  }
+  save();
+  for (const file of files) {
+    const content = chunkMDFile(file.content);
+    for (let i = 0; i < content.length; i++) {
+      const c = content[i];
+      chunks.push({ name: file.name, lastModified: file.lastModified, chunk: c, i, uuid: lastModifiedUUIDS[file.name].uuid });
+    }
+  }
+  chunks = shuffle(chunks);
+  newFiles = {};
+  // this helper function is ai
+  const shiftDate = (ymd, delta = 0, offset = dayShift) => {
+    console.log(ymd, delta, offset);
+    const r = new Date(Date.parse(`${ymd}T12:00:00Z`) + (delta + offset) * 864e5).toISOString().slice(0, 10);
+    console.log(r);
+    return r;
   };
 
   const totalChunks = chunks.length;
   const totalFiles = files.length;
 
-  let chunksCensored = 0;
+  chunksCensored = 0;
 
-  for (const c of chunks) {
-    try {
-      chunksCensored += 1;
-      const raw = await server({ chunk: c.chunk, models: MODELS_TO_USE }, 1);
-      let piis = (raw.pii || []).sort((a, b) => b.text.length - a.text.length);
-      let censoredChunk = c.chunk;
-      const i = c.i;
-      const date = c.name.slice(0, 10);
-      for (const pii of piis) {
-        // so what you want to do - for each type of PII, assign each unique text for it a number
-        let number = 1;
-        if (!pii.type) pii.type = "UNSPECIFIED_TYPE";
-        if (pii.type.toUpperCase().includes("OTHER")) pii.type.replace("OTHER (", "").replace(")", "");
-        if (!numbers[pii.type.toUpperCase()]) {
-          numbers[pii.type.toUpperCase()] = [{ name: pii.text.toUpperCase(), number: 1 }];
-        } else {
-          let found = false;
-          for (const item of numbers[pii.type.toUpperCase()]) {
-            number += 1;
-            if (item.name === pii.text.toUpperCase()) {
-              number = item.number;
-              found = true;
-            }
-          }
-
-          if (!found) {
-            number = numbers[pii.type.toUpperCase()].length + 1;
-            numbers[pii.type.toUpperCase()].push({ name: pii.text.toUpperCase(), number });
-          }
-        }
-        // this regex logic is ai
-        const escaped = pii.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const prefix = /^\w/.test(pii.text) ? "(?<!\\w)" : "";
-        const suffix = /\w$/.test(pii.text) ? "(?!\\w)" : "";
-        const regex = new RegExp(`${prefix}${escaped}${suffix}`, "gi");
-
-        if (pii.type.toLowerCase() === "date" && pii.formattedDate) {
-          try {
-            censoredChunk = censoredChunk.replace(regex, shiftDate(date, getDaysDiff(pii.formattedDate)));
-          } catch {
-            censoredChunk = censoredChunk.replace(regex, `[${pii.type.toUpperCase()}_${number}]`);
-          }
-        } else {
-          censoredChunk = censoredChunk.replace(regex, `[${pii.type.toUpperCase()}_${number}]`);
-        }
-      }
-      if (!newFiles[c.name]) newFiles[c.name] = [];
-      newFiles[c.name][i + 1] = censoredChunk;
-      newFiles[c.name][0] = date + "," + c.lastModified;
-      updateDisplay();
-    } catch (err) {
-      chunksCensored -= 1;
-      console.log(err.message);
-    }
+  const batchSize = 5;
+  for (let r = 0; r < chunks.length; r += batchSize) {
+    const cSet = chunks.slice(r, r + batchSize);
+    newFiles = await censorBatch(newFiles, cSet, totalChunks, totalFiles);
   }
+
+  console.log(chunks);
 
   const formattedFiles = [];
   for (const chunks of Object.values(newFiles)) {
-    const d = shiftDate(chunks[0].split(",")[0], 0);
-    chunks[0] = d + "," + chunks[0].split(",")[1];
-    formattedFiles.push({ content: chunks.join("\n\n"), date: d });
+    const split = chunks[0].split(",");
+    const uuid = split[2];
+    console.log(uuid, split);
+    const d = shiftDate(split[0], 0);
+    chunks[0] = d + "," + split[1] + split[2];
+
+    formattedFiles.push({ content: chunks.join("\n\n"), date: d, uuid });
   }
+  console.log(formattedFiles);
 
   for (const file of formattedFiles) {
-    await writeFile(output, file.date + ".md", file.content);
+    await writeFile(output, file.uuid + ".md", file.content);
   }
 }
 
