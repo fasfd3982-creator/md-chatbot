@@ -3,7 +3,7 @@
 //////////////////////
 //#region Helper Functions
 
-async function writeSettings(k, v, arr = null) {
+async function writeSettings(k, v, arr = null, d = "SETTINGS.JSON") {
   if ((!k || !v) && !arr) return;
   if (!output) {
     console.warn("No output directory configured, no data is being saved!");
@@ -11,14 +11,14 @@ async function writeSettings(k, v, arr = null) {
   }
   if (!outputContents) outputContents = await readDir(output);
 
-  console.log(outputContents.files["SETTINGS.JSON"]);
-  const jsonData = JSON.parse(outputContents?.files?.["SETTINGS.JSON"]?.content ?? "{}");
+  console.log(outputContents.files[d]);
+  const jsonData = JSON.parse(outputContents?.files?.[d]?.content ?? "{}");
   if (v instanceof FileSystemDirectoryHandle) {
     setIdb(k, v);
     return;
   }
   if (!jsonData && arr === null) {
-    await writeFile(output, "SETTINGS.JSON", JSON.stringify({ [k]: v }));
+    await writeFile(output, d, JSON.stringify({ [k]: v }));
     return;
   }
   if (arr !== null) {
@@ -31,16 +31,16 @@ async function writeSettings(k, v, arr = null) {
     }
   }
   if (arr === null) jsonData[k] = v;
-  await writeFile(output, "SETTINGS.JSON", JSON.stringify(jsonData));
-  outputContents.files["SETTINGS.JSON"] = { name: "SETTINGS.JSON", content: JSON.stringify(jsonData) };
+  await writeFile(output, d, JSON.stringify(jsonData));
+  outputContents.files[d] = { name: d, content: JSON.stringify(jsonData) };
 }
 
-async function readSettings(k) {
+async function readSettings(k, d = "SETTINGS.JSON") {
   if (["inputDir", "outputDir"].includes(k)) return await getIdb(k);
   if (typeof outputContents === "undefined") return undefined;
   if (!outputContents.files) return undefined;
   console.log(outputContents.files);
-  return JSON.parse(outputContents?.files?.["SETTINGS.JSON"]?.content ?? "{}")[k];
+  return JSON.parse(outputContents?.files?.[d]?.content ?? "{}")[k];
 }
 
 // my own helpers
@@ -224,6 +224,14 @@ async function writeFile(dir, name, content) {
   await writable.close();
 }
 
+const shiftDate = (ymd, delta = 0, offset = dayShift) => {
+  console.log(ymd, delta, offset);
+  const r = new Date(Date.parse(`${ymd}T12:00:00Z`) + (delta + offset) * 864e5).toISOString().slice(0, 10);
+  console.log(r);
+  return r;
+};
+const getDaysDiff = (d1, d2) => Math.round((Date.parse(`${d2}T12:00:00Z`) - Date.parse(`${d1}T12:00:00Z`)) / 864e5);
+
 // end ai section
 
 function flattenDir(dir) {
@@ -329,19 +337,16 @@ function shuffle(arr) {
   return arr;
 }
 
+/////// STAGE 1 - CENSORING ///////
+
 let chunksCensored = 0;
 
 let newFiles = {};
 
+let uuidMap = (await readSettings("uuidMap")) ?? {};
+
 async function censorChunk(c, totalChunks, totalFiles) {
   let newFiles = {};
-  const shiftDate = (ymd, delta = 0, offset = dayShift) => {
-    console.log(ymd, delta, offset);
-    const r = new Date(Date.parse(`${ymd}T12:00:00Z`) + (delta + offset) * 864e5).toISOString().slice(0, 10);
-    console.log(r);
-    return r;
-  };
-  const getDaysDiff = (d1, d2) => Math.round((Date.parse(`${d2}T12:00:00Z`) - Date.parse(`${d1}T12:00:00Z`)) / 864e5);
 
   const updateDisplay = (i, current = chunksCensored, total = totalChunks, fileCount = totalFiles) => {
     get("censoringStatus").textContent = current + " / " + total + " chunks censored (" + fileCount + " total files)";
@@ -396,7 +401,7 @@ async function censorChunk(c, totalChunks, totalFiles) {
     newFiles[c.name][0] = date + "," + c.lastModified + "," + c.uuid;
     updateDisplay();
   } catch (err) {
-    chunksCensored -= 1;
+    //chunksCensored -= 1;
     console.log(err.message);
   }
 
@@ -496,13 +501,81 @@ async function censor() {
 
     formattedFiles.push({ content: chunks.slice(1).join("\n\n"), date: d, uuid });
     fData[name] = { name, uuid, lastModified: Number(split[1]), date: d };
+    uuidMap[uuid] = name;
   }
   await writeSettings("files", fData);
+  await writeSettings("uuidMap", uuidMap);
   console.log(formattedFiles);
 
   for (const file of formattedFiles) {
     await writeFile(output, file.uuid + ".md", file.content);
   }
+}
+
+/////// STAGE 2 - SUMMARIZING ///////
+
+const forbiddenEntries = ["SETTINGS.JSON", "SUMMARIES.JSON"];
+
+async function summarizeFile(file, date, name) {
+  if (!name) {
+    console.warn("No name!");
+    return;
+  }
+  if (forbiddenEntries.includes(name)) return;
+  const response = await server({ entry: file, models: MODELS_TO_USE }, 2);
+  response.date = date;
+  return response;
+}
+
+async function summarizeBatch(fileSet) {
+  const promises = [];
+  for (const f of fileSet) {
+    promises.push(summarizeFile(f.content, f.date, f.name));
+  }
+  return await Promise.allSettled(promises);
+}
+
+async function summarizeAll() {
+  console.log("summarizing");
+  outputContents = await readDir(output);
+  const files = shuffle(Object.values(outputContents.files).filter((v) => !forbiddenEntries.includes(v.name)));
+  const batchSize = 5;
+  let summaries = [];
+  console.log(files.length, files);
+  for (let i = 0; i < files.length; i += batchSize) {
+    const batch = files.slice(i, i + batchSize).map((f) => ({ content: f.content, name: f.name, date: uuidMap[f.name.replace(".md", "")] }));
+    console.log(files + " and " + batch);
+    for (let f of batch) {
+      f = { content: f, date: uuidMap[f.name.replace(".md", "")] };
+    }
+    const raw = await summarizeBatch(batch);
+
+    for (let r of raw) {
+      r = r.value;
+      const formatted = `${shiftDate(r.date, 0)} | ${r.mood} | ${r.interestingness} ${r.coolness} ${r.unusualness} ${r.fun} | ${r.themes.join(" ")} | ${r.summary.replaceAll("|", "-")}`;
+      summaries.push({ content: formatted, date: r.date.replace(".md", "") });
+    }
+  }
+  console.log("end loop");
+  console.log(summaries);
+  // now summaries is an object like this [ "date | ...", ... ]
+  summaries = summaries.sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).map((v) => v.content);
+  console.log("new summaries");
+  console.log(summaries);
+  writeSettings("summaries", summaries, null, "SUMMARIES.JSON");
+}
+
+async function runStages1And2() {
+  await censor();
+  console.log("censored");
+  await summarizeAll();
+  console.log("summarized");
+  get("censorFiles").textContent = "Done!";
+  get("censorFiles").style.backgroundColor = "green";
+  setTimeout(() => {
+    get("censorFiles").textContent = "Scan, Censor, and Summarize";
+    get("censorFiles").style.background = "white";
+  }, 2500);
 }
 
 //#endregion
@@ -515,7 +588,7 @@ function setupEventListeners() {
   const eventListeners = [
     { id: "pickInputFolder", f: pickInputFolder },
     { id: "pickOutputFolder", f: pickOutputFolder },
-    { id: "censorFiles", f: censor },
+    { id: "censorFiles", f: runStages1And2 },
   ];
 
   for (const e of eventListeners) {

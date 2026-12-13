@@ -197,7 +197,7 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
             ],
             apiKey: key,
             apiEndpoint: endpoint,
-            maxTokens: 300,
+            maxTokens: 600,
             jsonMode: true,
           });
           const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -207,7 +207,8 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
         }
         // stage 2 is full-file summarizing
         case 2: {
-          response = await promptAI({
+          console.log("Stage 2");
+          const raw = await promptAI({
             models: models[stage - 1],
             messages: [
               {
@@ -242,7 +243,10 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
               },
             },
           });
-          break;
+          const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(parsed));
+          return;
         }
         case 3: {
           response = await promptAI({
