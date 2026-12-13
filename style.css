@@ -16,3 +16,7 @@
 p {
   white-space: pre-wrap;
 }
+
+#initBtn {
+  color: red;
+}

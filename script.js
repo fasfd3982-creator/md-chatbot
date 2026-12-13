@@ -3,25 +3,36 @@
 //////////////////////
 //#region Helper Functions
 
-async function writeSettings(k, v) {
-  if (!k || !v) return;
+async function writeSettings(k, v, arr = null) {
+  if ((!k || !v) && !arr) return;
   if (!output) {
     console.warn("No output directory configured, no data is being saved!");
     return;
   }
-  if (!outputContents) outputContents = readDir(output);
+  if (!outputContents) outputContents = await readDir(output);
+
+  console.log(outputContents.files["SETTINGS.JSON"]);
+  const jsonData = JSON.parse(outputContents?.files?.["SETTINGS.JSON"]?.content ?? "{}");
   if (v instanceof FileSystemDirectoryHandle) {
     setIdb(k, v);
     return;
   }
-  console.log(outputContents.files["SETTINGS.JSON"]);
-  const jsonData = JSON.parse(outputContents.files["SETTINGS.JSON"].content);
-  if (!jsonData) {
-    await writeFile(output, "SETTINGS.JSON", JSON.stringify({ k: v }));
+  if (!jsonData && arr === null) {
+    await writeFile(output, "SETTINGS.JSON", JSON.stringify({ [k]: v }));
     return;
   }
-  jsonData[k] = v;
-  writeFile(output, "SETTINGS.JSON", JSON.stringify(jsonData));
+  if (arr !== null) {
+    for (const [k, v] of arr) {
+      if (v instanceof FileSystemDirectoryHandle) {
+        setIdb(k, v);
+        continue;
+      }
+      jsonData[k] = v;
+    }
+  }
+  if (arr === null) jsonData[k] = v;
+  await writeFile(output, "SETTINGS.JSON", JSON.stringify(jsonData));
+  outputContents.files["SETTINGS.JSON"] = { name: "SETTINGS.JSON", content: JSON.stringify(jsonData) };
 }
 
 async function readSettings(k) {
@@ -29,7 +40,7 @@ async function readSettings(k) {
   if (typeof outputContents === "undefined") return undefined;
   if (!outputContents.files) return undefined;
   console.log(outputContents.files);
-  return JSON.parse(outputContents.files["SETTINGS.JSON"].content)[k];
+  return JSON.parse(outputContents?.files?.["SETTINGS.JSON"]?.content ?? "{}")[k];
 }
 
 // my own helpers
@@ -66,10 +77,44 @@ const getIdb = (k) => db("readonly", k);
 // INITIALIZE VARS //
 /////////////////////
 //#region Intialize Variables
-let inputContents, outputContents;
+let hasInit = false;
+async function checkInit() {
+  if (!output || !input) return;
+  hasInit = (await output.queryPermission({ mode: "readwrite" })) === "granted" && (await input.queryPermission({ mode: "read" })) === "granted";
+}
+async function initFiles() {
+  hasInit = (await output.requestPermission({ mode: "readwrite" })) === "granted" && (await input.requestPermission({ mode: "read" })) === "granted";
+}
 
 let input = await readSettings("inputDir");
 let output = await readSettings("outputDir");
+
+await checkInit();
+
+if (!hasInit) {
+  get("initBtn").style.display = "block";
+  get("initBtn").addEventListener("click", async () => {
+    try {
+      input = await readSettings("inputDir");
+      output = await readSettings("outputDir");
+      await initFiles();
+      if (hasInit) {
+        get("initBtn").style.display = "none";
+        inputContents = input ? await readDir(input) : {};
+        outputContents = output ? await readDir(output) : {};
+        await save();
+      }
+    } catch (err) {
+      alert("Failed to get folders!" + err.message);
+    }
+  });
+}
+
+let inputContents, outputContents;
+
+// now that initFiles has run, actually declare input and output
+input = hasInit ? await readSettings("inputDir") : null;
+output = hasInit ? await readSettings("outputDir") : null;
 
 get("pickInputFolder").dataset.originalText = get("pickInputFolder").textContent;
 get("pickOutputFolder").dataset.originalText = get("pickOutputFolder").textContent;
@@ -83,13 +128,19 @@ function updateDirectoryTexts() {
   }
 }
 
-function save() {
+async function save() {
   updateDirectoryTexts();
-  writeSettings("inputDir", input);
-  writeSettings("outputDir", output);
-  writeSettings("dayShift", dayShift);
-  writeSettings("lastModifiedUUIDS", lastModifiedUUIDS);
-  writeSettings("numbers", numbers);
+  await writeSettings(null, null, [
+    ["inputDir", input],
+    ["outputDir", output],
+    ["dayShift", dayShift],
+    ["lastModifiedUUIDS", lastModifiedUUIDS],
+    ["numbers", numbers],
+  ]);
+  // await writeSettings("outputDir", output);
+  // await writeSettings("dayShift", dayShift);
+  // await writeSettings("lastModifiedUUIDS", lastModifiedUUIDS);
+  // await writeSettings("numbers", numbers);
 }
 
 inputContents = input ? await readDir(input) : {};
@@ -97,14 +148,13 @@ outputContents = output ? await readDir(output) : {};
 console.log(input, output);
 console.log(inputContents, outputContents);
 
-console.log(await readSettings("dayShift"));
 const dayShift = (await readSettings("dayShift")) || Math.floor(45 * 7 * Math.floor(Math.random() * 3 + 1)) + Math.floor(15 * Math.random());
 
 const lastModifiedUUIDS = (await readSettings("lastModifiedUUIDS")) ?? {}; // name: { lastModified: 17..., uuid: 34wkj... }
 
-let numbers = readSettings("numbers") ?? {};
+let numbers = (await readSettings("numbers")) ?? {};
 
-save();
+await save();
 
 //#endregion
 /////////////////////////
@@ -261,14 +311,14 @@ async function pickInputFolder() {
   input = await window.showDirectoryPicker({ mode: "read" });
   inputContents = input ? await readDir(input) : {};
   console.log(input, inputContents);
-  save();
+  await save();
 }
 
 async function pickOutputFolder() {
   output = await window.showDirectoryPicker({ mode: "readwrite" });
   outputContents = output ? await readDir(output) : {};
   console.log(output, outputContents);
-  save();
+  await save();
 }
 
 function shuffle(arr) {
@@ -291,9 +341,7 @@ async function censorChunk(c, totalChunks, totalFiles) {
     console.log(r);
     return r;
   };
-  const getDaysDiff = (ymd) => {
-    return Math.round((Date.parse(`${ymd}T12:00:00Z`) - Date.now()) / 864e5);
-  };
+  const getDaysDiff = (d1, d2) => Math.round((Date.parse(`${d2}T12:00:00Z`) - Date.parse(`${d1}T12:00:00Z`)) / 864e5);
 
   const updateDisplay = (i, current = chunksCensored, total = totalChunks, fileCount = totalFiles) => {
     get("censoringStatus").textContent = current + " / " + total + " chunks censored (" + fileCount + " total files)";
@@ -335,7 +383,7 @@ async function censorChunk(c, totalChunks, totalFiles) {
 
       if (pii.type.toLowerCase() === "date" && pii.formattedDate) {
         try {
-          censoredChunk = censoredChunk.replace(regex, shiftDate(date, getDaysDiff(pii.formattedDate)));
+          censoredChunk = censoredChunk.replace(regex, shiftDate(date, getDaysDiff(date, pii.formattedDate)));
         } catch {
           censoredChunk = censoredChunk.replace(regex, `[${pii.type.toUpperCase()}_${number}]`);
         }
@@ -352,7 +400,6 @@ async function censorChunk(c, totalChunks, totalFiles) {
     console.log(err.message);
   }
 
-  save();
   return newFiles;
 }
 
@@ -362,6 +409,7 @@ async function censorBatch(newFiles, cSet, totalChunks, totalFiles) {
     promises.push(censorChunk(c, totalChunks, totalFiles));
   }
   const returns = await Promise.all(promises);
+  await save();
   // now we have an array of all of the newFiles, so we have to combine them and combine them into the original newFiles as well
   let newNewFiles = structuredClone(newFiles);
   for (const nf of returns) {
@@ -386,25 +434,27 @@ async function censorBatch(newFiles, cSet, totalChunks, totalFiles) {
 async function censor() {
   let chunks = [];
   inputContents = await readDir(input);
+  outputContents = await readDir(output);
   console.log("running", inputContents, input);
   const files = flattenDir(inputContents);
-  const rewriteAll = confirm("Re-censor all files? If canceled, only updated/new ones will be censored");
+  const rewriteOnlyNew = confirm("Censor only new files? If canceled, all files will be re-censored");
 
+  const settingsFileData = (await readSettings("files")) ?? {};
+  // this will be stored as { name: { name, uuid, lastModified } }
   for (let i = files.length - 1; i >= 0; i--) {
     const f = files[i];
     if (!lastModifiedUUIDS[f.name]) {
-      console.log("added uuid for " + f.name);
-      lastModifiedUUIDS[f.name] = { uuid: crypto.randomUUID(), lastModified: f.lastModified };
+      // the file name isn't stored in lastModifiedUUIDS
+      lastModifiedUUIDS[f.name] = { uuid: crypto.randomUUID() }; // write it in, with a random UUID
       continue;
     }
-    const lastM = f.lastModified;
-    if (typeof outputContents.files[lastModifiedUUIDS[f.name].uuid] === "undefined") continue;
-    const cachedLastM = outputContents.files[lastModifiedUUIDS[f.name].uuid].content.split(",")[1];
-    if (!rewriteAll) {
-      if (cachedLastM === lastM) files.splice(i, 1);
-    }
+    const uuid = lastModifiedUUIDS[f.name].uuid;
+    // since it passed the check, that means it does exist in lastModifiedUUIDS. Now, check if it exists on disk
+    if (!outputContents.files?.[uuid + ".md"]) continue;
+    // it also exists on disk. Finally, check if it has changed
+    if (f.lastModified === settingsFileData[f.name]?.lastModified && rewriteOnlyNew) files.splice(i, 1);
   }
-  save();
+  await save();
   for (const file of files) {
     const content = chunkMDFile(file.content);
     for (let i = 0; i < content.length; i++) {
@@ -436,15 +486,18 @@ async function censor() {
   console.log(chunks);
 
   const formattedFiles = [];
-  for (const chunks of Object.values(newFiles)) {
+  const fData = (await readSettings("files")) ?? {};
+  for (const [name, chunks] of Object.entries(newFiles)) {
     const split = chunks[0].split(",");
     const uuid = split[2];
     console.log(uuid, split);
     const d = shiftDate(split[0], 0);
-    chunks[0] = d + "," + split[1] + split[2];
+    chunks[0] = d + "," + split[1] + "," + split[2];
 
-    formattedFiles.push({ content: chunks.join("\n\n"), date: d, uuid });
+    formattedFiles.push({ content: chunks.slice(1).join("\n\n"), date: d, uuid });
+    fData[name] = { name, uuid, lastModified: Number(split[1]), date: d };
   }
+  await writeSettings("files", fData);
   console.log(formattedFiles);
 
   for (const file of formattedFiles) {
