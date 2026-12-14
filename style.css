@@ -27,6 +27,7 @@ p {
   height: 90vh;
   margin-top: 10px;
   transition: 0.2s all; /* to smooth the shrinking/expanding of the sidebar */
+  gap: 5px;
 }
 
 #updateSidebarBtnWrapper {
@@ -37,15 +38,9 @@ p {
   margin: 3px;
 }
 
-button {
-  border-radius: 10px;
-  outline: none;
-  background-color: var(--main);
-  transition: 0.2s all;
-}
-
-#censorFiles {
-  background-color: var(--accent);
+#updateSidebarBtn {
+  width: 50px;
+  aspect-ratio: 1/1;
 }
 
 button:hover {
@@ -55,6 +50,7 @@ button:hover {
 
 #chat-list {
   border: 2px solid var(--border);
+  border-radius: 10px;
 }
 
 #chat-main {
@@ -71,8 +67,22 @@ button:hover {
 }
 
 button {
-  color: var(--text);
   border: 2px solid var(--border);
+  border-radius: 10px;
+  outline: none;
+  background-color: var(--main);
+  color: var(--sub);
+  transition: all 0.2s ease;
+}
+
+.accent,
+.accentHover {
+  background-color: var(--accent);
+  color: var(--text);
+}
+
+.accentHover:hover {
+  background-color: var(--accentHover);
 }
 
 p {
@@ -81,12 +91,13 @@ p {
 
 body {
   background-color: var(--bg);
-
+  color: var(--text);
   font-family:
     "Inter",
     system-ui,
     -apple-system,
     sans-serif;
+  padding: 20px;
 }
 
 input {
@@ -116,4 +127,17 @@ label {
   display: flex;
   justify-content: center;
   text-align: center;
+}
+
+.popup {
+  width: 90vw;
+  height: 90vh;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 9999;
+  background-color: var(--bg);
+  border: 2px solid var(--accent);
+  border-radius: 100px;
 }
