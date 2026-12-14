@@ -39,7 +39,6 @@ p {
 
 button {
   border-radius: 10px;
-  border: 2px solid black;
   outline: none;
   background-color: var(--main);
   transition: 0.2s all;
@@ -51,18 +50,70 @@ button {
 
 button:hover {
   scale: 1.1;
+  background-color: var(--hover);
 }
 
 #chat-list {
-  border: 2px solid black;
-  border-radius: 10px;
+  border: 2px solid var(--border);
 }
 
 #chat-main {
-  border: 2px solid black;
-  border-left: 0px solid black;
+  border: 2px solid var(--border);
+  border-left: 0px solid black !important;
   border-radius: 10px;
 }
 
+.main {
+  background-color: var(--main);
+}
+
 :root {
+}
+
+button {
+  color: var(--text);
+  border: 2px solid var(--border);
+}
+
+p {
+  color: var(--sub);
+}
+
+body {
+  background-color: var(--bg);
+
+  font-family:
+    "Inter",
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+input {
+  background-color: var(--main);
+  color: var(--text);
+  outline: none;
+  border: 2px solid var(--border);
+}
+
+.flex {
+  gap: 5px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.column {
+  flex-direction: column;
+}
+
+.row {
+  flex-direction: row;
+}
+
+label {
+  color: var(--text);
+  display: flex;
+  justify-content: center;
+  text-align: center;
 }

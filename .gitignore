@@ -1,3 +1,6 @@
 .env
 md-test-files/*
 md-cache-files/*
+!md-test-files
+!md-cache-files
+run-on-5500.js

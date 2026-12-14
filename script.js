@@ -609,55 +609,33 @@ function setStyle(name, value, el = document.documentElement) {
   el.style.setProperty(name.startsWith("--") ? name : "--" + name, value);
 }
 
+function showPopup(name) {
+  if (!name) return;
+  get(name + "Popup").style.display = "flex";
+}
+
+function hidePopups() {
+  for (const popup of document.querySelector(".popup")) {
+    popup.style.display = "none";
+  }
+}
+
 async function setTheme(theme) {
   // these themes were made by AI, because i have no skill in picking colors
   const themes = {
-    "Slate Charcoal": {
-      name: "Slate Charcoal",
-      bg: "#121214",
-      main: "#1e1e22",
-      hover: "#2a2a30",
-      accent: "#3b82f6",
-      sub: "#9ca3af",
-      text: "#f3f4f6",
-    },
-    "Velvet Dusk": {
-      name: "Velvet Dusk",
-      bg: "#13111c",
-      main: "#1f1b2e",
-      hover: "#2c2640",
-      accent: "#a855f7",
-      sub: "#a59eb8",
-      text: "#f5f3ff",
-    },
-    "Deep Abyss": {
-      name: "Deep Abyss",
-      bg: "#0b111a",
-      main: "#141e2e",
-      hover: "#1e2c42",
-      accent: "#38bdf8",
-      sub: "#8ca0b8",
-      text: "#f0f6fc",
-    },
-    "Ember Charcoal": {
-      name: "Ember Charcoal",
-      bg: "#141211",
-      main: "#211d1b",
-      hover: "#2e2825",
-      accent: "#f59e0b",
-      sub: "#a69b95",
-      text: "#faf7f5",
-    },
-    "Crisp Paper": {
-      name: "Crisp Paper",
-      bg: "#f4f5f7",
-      main: "#ffffff",
-      hover: "#e9ecf0",
-      accent: "#2563eb",
-      sub: "#64748b",
-      text: "#111827",
-    },
+    "Slate Charcoal": { name: "Slate Charcoal", bg: "#121214", main: "#1e1e22", hover: "#2a2a30", accent: "#3b82f6", sub: "#9ca3af", text: "#f3f4f6", border: "#2a2a30" },
+    "Velvet Dusk": { name: "Velvet Dusk", bg: "#13111c", main: "#1f1b2e", hover: "#2c2640", accent: "#a855f7", sub: "#a59eb8", text: "#f5f3ff", border: "#2c2640" },
+    "Deep Abyss": { name: "Deep Abyss", bg: "#0b111a", main: "#141e2e", hover: "#1e2c42", accent: "#38bdf8", sub: "#8ca0b8", text: "#f0f6fc", border: "#1e2c42" },
+    "Ember Charcoal": { name: "Ember Charcoal", bg: "#141211", main: "#211d1b", hover: "#2e2825", accent: "#f59e0b", sub: "#a69b95", text: "#faf7f5", border: "#2e2825" },
+    "Crisp Paper": { name: "Crisp Paper", bg: "#f4f5f7", main: "#ffffff", hover: "#e9ecf0", accent: "#2563eb", sub: "#64748b", text: "#111827", border: "#e9ecf0" },
   };
+  // bg
+  // main
+  // hover
+  // accent
+  // sub
+  // text
+  // border
   const selected = themes[theme];
   if (!selected) return;
   currentTheme = selected.name;
@@ -682,12 +660,15 @@ function setupEventListeners() {
     { id: "pickOutputFolder", f: pickOutputFolder },
     { id: "censorFiles", f: runStages1And2 },
     { id: "updateSidebarBtn", f: updateSidebar },
+    { id: "themePopup", f: showPopup, p: ["theme"] },
   ];
 
   for (const e of eventListeners) {
     if (!get(e.id) || typeof e.f !== "function") continue;
-    get(e.id).addEventListener(e?.t || "click", e.f);
-    console.log("added ", e.f, "to", e.id);
+    get(e.id).addEventListener(e?.t || "click", () => {
+      e.f(...e.p);
+    });
+    console.log("added ", e.f.name, "to", e.id);
   }
 }
 

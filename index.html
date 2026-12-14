@@ -6,10 +6,12 @@
   </head>
   <body>
     <div id="header">
-      <div>
+      <div class="flex row">
         <label for="password">Password: </label>
         <input id="password" value="thisIsAVeryGoodPasswordOnlyReviewersShouldNeedToUseThis" />
       </div>
+
+      <button id="changeTheme">Change Theme</button>
       <button style="display: none" id="initBtn">Re-scan folders (required)</button>
       <button id="pickInputFolder">Pick Input Folder</button>
       <button id="pickOutputFolder">Pick Output Folder</button>
@@ -17,13 +19,14 @@
       <p id="censoringStatus"></p>
     </div>
     <div id="text-main">
-      <div id="chat-list">
+      <div id="chat-list" class="main">
         <div id="updateSidebarBtnWrapper">
           <button id="updateSidebarBtn"><</button>
         </div>
       </div>
-      <div id="chat-main"></div>
+      <div class="main" id="chat-main"></div>
     </div>
+    <div id="themePopup" class="popup"></div>
     <script type="module" src="script.js"></script>
   </body>
 </html>
