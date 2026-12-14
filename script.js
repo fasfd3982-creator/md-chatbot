@@ -362,7 +362,7 @@ async function censorChunk(c, totalChunks, totalFiles) {
       // so what you want to do - for each type of PII, assign each unique text for it a number
       let number = 1;
       if (!pii.type) pii.type = "UNSPECIFIED_TYPE";
-      if (pii.type.toUpperCase().includes("OTHER")) pii.type = pii.type.replace("OTHER (", "").replace(")", "");
+      if (pii.type.toUpperCase().includes("OTHER (")) pii.type = pii.type.toUpperCase().replace("OTHER (", "").replace(")", "");
       if (!numbers[pii.type.toUpperCase()]) {
         numbers[pii.type.toUpperCase()] = [{ name: pii.text.toUpperCase(), number: 1 }];
       } else {
@@ -501,7 +501,7 @@ async function censor() {
 
     formattedFiles.push({ content: chunks.slice(1).join("\n\n"), date: d, uuid });
     fData[name] = { name, uuid, lastModified: Number(split[1]), date: d };
-    uuidMap[uuid] = name;
+    uuidMap[uuid] = { name, date: d };
   }
   await writeSettings("files", fData);
   await writeSettings("uuidMap", uuidMap);
@@ -537,16 +537,23 @@ async function summarizeBatch(fileSet) {
 
 async function summarizeAll() {
   console.log("summarizing");
+  inputContents = await readDir(input);
   outputContents = await readDir(output);
-  const files = shuffle(Object.values(outputContents.files).filter((v) => !forbiddenEntries.includes(v.name)));
+  const files = shuffle(
+    Object.values(outputContents.files)
+      .filter((v) => !forbiddenEntries.includes(v.name))
+      .filter((v) => {
+        return inputContents.files[uuidMap[v.name.replace(".md", "")].name];
+      }),
+  );
   const batchSize = 5;
   let summaries = [];
   console.log(files.length, files);
   for (let i = 0; i < files.length; i += batchSize) {
-    const batch = files.slice(i, i + batchSize).map((f) => ({ content: f.content, name: f.name, date: uuidMap[f.name.replace(".md", "")] }));
+    const batch = files.slice(i, i + batchSize).map((f) => ({ content: f.content, name: f.name, date: uuidMap[f.name.replace(".md", "")].date }));
     console.log(files + " and " + batch);
     for (let f of batch) {
-      f = { content: f, date: uuidMap[f.name.replace(".md", "")] };
+      f = { content: f, date: uuidMap[f.name.replace(".md", "")].date };
     }
     const raw = await summarizeBatch(batch);
 
@@ -562,7 +569,7 @@ async function summarizeAll() {
   summaries = summaries.sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).map((v) => v.content);
   console.log("new summaries");
   console.log(summaries);
-  writeSettings("summaries", summaries, null, "SUMMARIES.JSON");
+  writeFile(output, "SUMMARIES.JSON", JSON.stringify({ summaries }));
 }
 
 async function runStages1And2() {

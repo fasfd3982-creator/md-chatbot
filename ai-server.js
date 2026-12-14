@@ -1,4 +1,4 @@
-async function promptAI({ models, json_schema, tools = null, messages, apiKey, apiEndpoint, maxTokens = 1024, zdr = true, jsonMode = false, temperature = 0.2 }) {
+async function promptAI({ models, json_schema, tools = null, messages, apiKey, apiEndpoint, maxTokens = 1024, zdr = true, jsonMode = false, temperature = 0.2, effort }) {
   const base = apiEndpoint.replace(/\/+$/, "");
   const url = base.endsWith("/chat/completions") ? base : `${base}/chat/completions`;
   const isOR = url.includes("openrouter.ai");
@@ -17,16 +17,20 @@ async function promptAI({ models, json_schema, tools = null, messages, apiKey, a
     ...(isOR
       ? {
           models,
+          ...(effort && { reasoning: { effort } }),
           ...(zdr && {
             provider: {
               zdr: true,
               data_collection: "deny",
               allow_fallbacks: false,
-              only: ["Google Vertex", "Anthropic"], // Strictly first-party Vertex + Anthropic ZDR only!
+              only: ["Google Vertex", "Anthropic"],
             },
           }),
         }
-      : { model: models[0] }),
+      : {
+          model: models[0],
+          ...(effort && { reasoning_effort: effort }),
+        }),
   };
 
   const res = await fetch(url, {
@@ -159,7 +163,7 @@ Partial dates such as July 4th or December 2026 should be removed if they contai
 - For partial dates containing a year, such as December 2026, should be removed. In that case, only censor the year (2026) and provide only the year for formattedDate.
 Furthermore, censor only specific local or private details that could identify someone or their location, such as a transit line, specific school name, or specific local business. 
 Do NOT censor general software, apps, games, school subjects, sports, hobbies, days of the week, or generic places (like "library" or "school"). For specific local or private details, use Other (Description) in "type".
-Treat words inside double brackets like [[...]] the exact same way—do NOT censor them if they refer to general hobbies, sports, software, clubs, or school topics.
+Treat words inside double brackets like [[...]] the exact same way—do NOT censor them if they refer to general hobbies, sports, software, clubs, or school topics. However, if they contain any sensitive data, ALWAYS censor them.
 {
   "pii": 
   [
@@ -213,7 +217,13 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
             messages: [
               {
                 role: "system",
-                content: `Summarize the provided entry. Be objective, and note the most important, interesting, or unusual events, interesting things, or unusual things. Provide a 2-4 sentence summary, as well as other parameters. The response should be a JSON object. For coolness, interestingness, unusualness, and fun, provide objective scores based on the day's events, as a number between 1 and 10. Use these anchors: 1 = completely routine/mundane, 5 = moderately notable, 10 = once-in-a-year standout. For themes, provide an array of words or phrases that were general themes of the day; e.g. ["coding", "chipotle", "friends"]. If a ## Links section is provided, include all links as themes. For mood, provide a one-word description for the general mood; e.g. "fun", "bored", "chill". When writing summaries, preserve all bracketed tags, such as [PERSON_1] or [LOCATION_3] as they are. `,
+                content: `Summarize the provided entry. Be objective, and note the most important, interesting, or unusual events, interesting things, or unusual things. 
+                Provide a 2-4 sentence summary, as well as other parameters. The response should be a JSON object. 
+                For coolness, interestingness, unusualness, and fun, provide objective scores based on the day's events, as a number between 1 and 10. 
+                Use these anchors: 1 = completely routine/mundane, 5 = moderately notable, 10 = once-in-a-year standout. 
+                For themes, provide an array of words or phrases that were general themes of the day; e.g. ["coding", "chipotle", "friends"]. If a ## Links section is provided, include all links as themes. 
+                For mood, provide a one-word description for the general mood; e.g. "fun", "bored", "chill". 
+                When writing summaries, preserve all bracketed tags, such as [PERSON_1] or [LOCATION_3] as they are. Do not mention tags or formatting rules in the summary `,
               },
               {
                 role: "user",
@@ -224,6 +234,7 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
             apiEndpoint: endpoint,
             maxTokens: 750,
             jsonMode: true,
+            effort: "none",
             json_schema: {
               name: "summary",
               strict: true,
