@@ -581,9 +581,94 @@ async function runStages1And2() {
   get("censorFiles").style.backgroundColor = "green";
   setTimeout(() => {
     get("censorFiles").textContent = "Scan, Censor, and Summarize";
-    get("censorFiles").style.background = "white";
+    get("censorFiles").style.background = getStyle("--accent");
   }, 2500);
 }
+
+//#endregion
+//////////////////////////
+// HTML & CHAT HANDLERS //
+//////////////////////////
+//#region HTML & Chat Handlers
+
+let sidebarOpen = true;
+
+function updateSidebar() {
+  sidebarOpen = !sidebarOpen;
+  get("text-main").style.gridTemplateColumns = sidebarOpen ? "10% 90%" : "2% 98%";
+  get("updateSidebarBtn").textContent = sidebarOpen ? "<" : ">";
+}
+
+function getStyle(name, el = document.documentElement) {
+  return getComputedStyle(el)
+    .getPropertyValue(name.startsWith("--") ? name : "--" + name)
+    .trim();
+}
+
+function setStyle(name, value, el = document.documentElement) {
+  el.style.setProperty(name.startsWith("--") ? name : "--" + name, value);
+}
+
+async function setTheme(theme) {
+  // these themes were made by AI, because i have no skill in picking colors
+  const themes = {
+    "Slate Charcoal": {
+      name: "Slate Charcoal",
+      bg: "#121214",
+      main: "#1e1e22",
+      hover: "#2a2a30",
+      accent: "#3b82f6",
+      sub: "#9ca3af",
+      text: "#f3f4f6",
+    },
+    "Velvet Dusk": {
+      name: "Velvet Dusk",
+      bg: "#13111c",
+      main: "#1f1b2e",
+      hover: "#2c2640",
+      accent: "#a855f7",
+      sub: "#a59eb8",
+      text: "#f5f3ff",
+    },
+    "Deep Abyss": {
+      name: "Deep Abyss",
+      bg: "#0b111a",
+      main: "#141e2e",
+      hover: "#1e2c42",
+      accent: "#38bdf8",
+      sub: "#8ca0b8",
+      text: "#f0f6fc",
+    },
+    "Ember Charcoal": {
+      name: "Ember Charcoal",
+      bg: "#141211",
+      main: "#211d1b",
+      hover: "#2e2825",
+      accent: "#f59e0b",
+      sub: "#a69b95",
+      text: "#faf7f5",
+    },
+    "Crisp Paper": {
+      name: "Crisp Paper",
+      bg: "#f4f5f7",
+      main: "#ffffff",
+      hover: "#e9ecf0",
+      accent: "#2563eb",
+      sub: "#64748b",
+      text: "#111827",
+    },
+  };
+  const selected = themes[theme];
+  if (!selected) return;
+  currentTheme = selected.name;
+  await writeSettings("theme", currentTheme);
+  for (const [k, v] of Object.entries(selected).filter((v) => v[0] !== "name")) {
+    setStyle(k, v);
+  }
+}
+
+let currentTheme = await readSettings("theme");
+setTheme(currentTheme ?? "Velvet Dusk");
 
 //#endregion
 ////////////////////
@@ -596,6 +681,7 @@ function setupEventListeners() {
     { id: "pickInputFolder", f: pickInputFolder },
     { id: "pickOutputFolder", f: pickOutputFolder },
     { id: "censorFiles", f: runStages1And2 },
+    { id: "updateSidebarBtn", f: updateSidebar },
   ];
 
   for (const e of eventListeners) {

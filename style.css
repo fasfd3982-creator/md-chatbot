@@ -20,3 +20,49 @@ p {
 #initBtn {
   color: red;
 }
+
+#text-main {
+  display: grid;
+  grid-template-columns: 10% 90%;
+  height: 90vh;
+  margin-top: 10px;
+  transition: 0.2s all; /* to smooth the shrinking/expanding of the sidebar */
+}
+
+#updateSidebarBtnWrapper {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
+  margin: 3px;
+}
+
+button {
+  border-radius: 10px;
+  border: 2px solid black;
+  outline: none;
+  background-color: var(--main);
+  transition: 0.2s all;
+}
+
+#censorFiles {
+  background-color: var(--accent);
+}
+
+button:hover {
+  scale: 1.1;
+}
+
+#chat-list {
+  border: 2px solid black;
+  border-radius: 10px;
+}
+
+#chat-main {
+  border: 2px solid black;
+  border-left: 0px solid black;
+  border-radius: 10px;
+}
+
+:root {
+}
