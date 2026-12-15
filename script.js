@@ -157,27 +157,6 @@ let numbers = (await readSettings("numbers")) ?? {};
 await save();
 
 //#endregion
-/////////////////////////
-// DOM & HTML HANDLERS //
-/////////////////////////
-//#region DOM & HTML Handlers
-
-const list = get("chat-list");
-for (const item of Object.values((await readSettings("chat-list")) || {})) {
-  // [ { uuid: ..., display: ... } ... ]
-  const d = make("div");
-  d.dataset.uuid = item.uuid;
-  d.classList.add("chat-list-item");
-  list.append(d);
-  const h = make("h3");
-  h.textContent = item.name;
-  d.append(h);
-  const p = make("p");
-  p.textContent = item.description;
-  d.append(p);
-}
-
-//#endregion
 ////////////////////////
 // AI & FILE HANDLERS //
 ////////////////////////
@@ -747,6 +726,82 @@ let currentTheme;
 setTheme("Velvet Dusk");
 currentTheme = await readSettings("theme");
 setTheme(currentTheme ?? "Velvet Dusk");
+
+const chatFolder = output.getDirectoryHandle("chats", { create: true });
+const chatMap = (await readSettings("chatMap")) ?? {
+  createNewChat: {
+    uuid: "createNewChat",
+    name: "New Chat",
+    description: "",
+    content: [
+      {
+        role: "user",
+        content: "Test message 1",
+      },
+      {
+        role: "system",
+        content: "Message from the AI",
+      },
+    ],
+  },
+}; // uuid: { uuid, name, content, description }
+const list = get("chat-list");
+for (const item of Object.values(chatMap)) {
+  const d = make("div");
+  d.dataset.uuid = item.uuid;
+  d.id = "chat-list-item-" + item.uuid;
+  d.classList.add("chat-list-item");
+  list.append(d);
+  const h = make("h3");
+  h.textContent = item.name;
+  d.append(h);
+  const p = make("p");
+  p.textContent = item.description;
+  d.append(p);
+  d.addEventListener("click", () => {
+    switchChat(item.uuid);
+  });
+
+  const cd = make("div");
+  cd.innerHTML = renderChat(item.uuid);
+  cd.id = "chat-page-" + item.uuid;
+  get("chat-main").append(cd);
+}
+
+function renderChat(uuid) {
+  const content = chatMap[uuid].content;
+  let html = "";
+  const userMsgTemplate = `
+  <div class="userMsgContainer">
+    <p class="userMsg">[CONTENT]</p>
+  </div>`;
+  const aiMsgTemplate = `
+  <div class="aiMsgContainer">
+    <p class="aiMsg">[CONTENT]</p>
+  </div>`;
+  for (const msg of content) {
+    if (msg.role === "user") {
+      html += userMsgTemplate.replace("[CONTENT]", msg.content);
+    } else {
+      html += aiMsgTemplate.replace("[CONTENT]", msg.content);
+    }
+  }
+  return html;
+}
+
+let activeChat = "createNewChat";
+
+function switchChat(uuid) {
+  for (const c of document.querySelectorAll("chat-page")) {
+    c.style.display = "none";
+  }
+  console.log(uuid);
+  get("chat-page-" + uuid).style.display = "flex";
+  for (const t of document.querySelectorAll("chat-list-item")) {
+    t.classList.remove("active");
+  }
+  get("chat-list-item-" + uuid).classList.add("active");
+}
 
 //#endregion
 ////////////////////

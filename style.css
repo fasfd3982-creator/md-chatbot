@@ -11,6 +11,11 @@
 
 .chat-list-item {
   min-width: auto;
+  border: 2px solid var(--border);
+}
+
+.chat-list-item .active {
+  border: 10px solid var(--accent);
 }
 
 p {
@@ -24,7 +29,9 @@ p {
 #text-main {
   display: grid;
   grid-template-columns: 10% 90%;
-  height: 90vh;
+  max-height: 90vh;
+  height: 100%;
+  width: 100%;
   margin-top: 10px;
   transition: 0.2s all; /* to smooth the shrinking/expanding of the sidebar */
   gap: 5px;
@@ -98,6 +105,8 @@ body {
     -apple-system,
     sans-serif;
   padding: 20px;
+  height: calc(100vh - 40px);
+  margin: 0px;
 }
 
 input {
@@ -132,6 +141,7 @@ label {
 .popup {
   width: 90vw;
   height: 90vh;
+  padding: 20px;
   position: fixed;
   top: 50%;
   left: 50%;
@@ -140,4 +150,27 @@ label {
   background-color: var(--bg);
   border: 2px solid var(--accent);
   border-radius: 100px;
+}
+
+.userMsgContainer {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.aiMsgContainer {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.userMsg,
+.aiMsg {
+  background-color: var(--main);
+  border: 2px solid var(--border);
+  color: var(--sub);
+  border-radius: 15px;
+  max-width: 40vw;
 }
