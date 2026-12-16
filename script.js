@@ -9,10 +9,11 @@ async function writeSettings(k, v, arr = null, d = "SETTINGS.JSON") {
     console.warn("No output directory configured, no data is being saved!");
     return;
   }
-  if (!outputContents) outputContents = await readDir(output);
+  if (!outputContents?.files) outputContents = await readDir(output);
 
   console.log(outputContents.files[d]);
-  const jsonData = JSON.parse(outputContents?.files?.[d]?.content ?? "{}");
+  const burnerJSONData = JSON.parse(outputContents?.files?.[d]?.content ?? "{}");
+  const jsonData = Object.keys(burnerJSONData).length > 0 ? structuredClone(burnerJSONData) : null;
   if (v instanceof FileSystemDirectoryHandle) {
     setIdb(k, v);
     return;
@@ -36,9 +37,10 @@ async function writeSettings(k, v, arr = null, d = "SETTINGS.JSON") {
 }
 
 async function readSettings(k, d = "SETTINGS.JSON") {
+  outputContents = await readDir(output);
   if (["inputDir", "outputDir"].includes(k)) return await getIdb(k);
   if (typeof outputContents === "undefined") return undefined;
-  if (!outputContents.files) return undefined;
+  if (!outputContents?.files) return undefined;
   console.log(outputContents.files);
   return JSON.parse(outputContents?.files?.[d]?.content ?? "{}")[k];
 }
@@ -99,9 +101,22 @@ if (!hasInit) {
       output = await readSettings("outputDir");
       await initFiles();
       if (hasInit) {
+        function update(reference, n) {
+          if (!n || typeof n !== "object") return;
+          for (const k of Object.keys(n)) {
+            reference[k] = structuredClone(n[k]);
+          }
+        }
+        initChats();
         get("initBtn").style.display = "none";
         inputContents = input ? await readDir(input) : {};
         outputContents = output ? await readDir(output) : {};
+        dayShift = (await readSettings("dayShift")) ?? dayShift;
+        update(lastModifiedUUIDS, await readSettings("lastModifiedUUIDS"));
+        update(numbers, await readSettings("numbers"));
+        update(uuidMap, await readSettings("uuidMap"));
+        setTheme((await readSettings("theme")) ?? "Velvet Dusk");
+
         await save();
       }
     } catch (err) {
@@ -148,7 +163,7 @@ outputContents = output ? await readDir(output) : {};
 console.log(input, output);
 console.log(inputContents, outputContents);
 
-const dayShift = (await readSettings("dayShift")) || Math.floor(45 * 7 * Math.floor(Math.random() * 3 + 1)) + Math.floor(15 * Math.random());
+let dayShift = (await readSettings("dayShift")) || Math.floor(45 * 7 * Math.floor(Math.random() * 3 + 1)) + Math.floor(15 * Math.random());
 
 const lastModifiedUUIDS = (await readSettings("lastModifiedUUIDS")) ?? {}; // name: { lastModified: 17..., uuid: 34wkj... }
 
@@ -531,9 +546,7 @@ async function summarizeAll() {
       .filter((v) => !forbiddenEntries.includes(v.name))
       .filter((v) => !v.files)
       .filter((v) => {
-        console.log(v.name);
-
-        return inputContents.files[uuidMap[v.name.replace(".md", "")].name];
+        return flattenDir(inputContents.files)?.[uuidMap[v.name.replace(".md", "")]?.name];
       }),
   );
   const batchSize = 5;
@@ -543,8 +556,9 @@ async function summarizeAll() {
   for (let i = 0; i < files.length; i += batchSize) {
     const batch = files.slice(i, i + batchSize).map((f) => ({ content: f.content, name: f.name, date: uuidMap[f.name.replace(".md", "")].date }));
     console.log(files + " and " + batch);
-    for (let f of batch) {
-      f = { content: f, date: uuidMap[f.name.replace(".md", "")].date };
+    for (let i in batch) {
+      const f = batch[i];
+      batch[i] = { content: f, date: uuidMap[f.name.replace(".md", "")].date };
     }
     const raw = await summarizeBatch(batch);
 
@@ -731,65 +745,77 @@ let currentTheme;
 currentTheme = await readSettings("theme");
 setTheme(currentTheme ?? "Velvet Dusk");
 
-const chatFolder = await output.getDirectoryHandle("chats", { create: true });
-let chatFolderContents = await readDir(chatFolder);
-console.log(chatFolderContents.files["CONFIG.JSON"], chatFolderContents);
-const chatMap = JSON.parse(chatFolderContents.files["CONFIG.JSON"].content ?? "{}") ?? {}; // uuid: { uuid, name, description }
-await writeFile(chatFolder, "CONFIG.JSON", JSON.stringify(chatMap));
-for (const uuid of Object.keys(chatMap)) {
-  chatMap[uuid].content = JSON.parse(chatFolderContents.files[uuid + ".JSON"]).content;
-}
-const list = get("chat-list");
+let chatFolder = null;
+let chatMap = {};
 
-const newChatMain = make("div");
-newChatMain.id = "chat-list-item-newChat";
-newChatMain.classList.add("chat-list-item");
-list.append(newChatMain);
-const hforChat = make("h3");
-hforChat.textContent = "New Chat";
-newChatMain.append(hforChat);
-const p = make("p");
-p.textContent = "Create a new chat about your summaries";
-newChatMain.append(p);
-newChatMain.addEventListener("click", () => {
-  switchChat("newChat");
-});
+async function initChats() {
+  chatFolder = await output.getDirectoryHandle("chats", { create: true });
+  let chatFolderContents = await readDir(chatFolder);
+  console.log(chatFolderContents.files["CONFIG.JSON"], chatFolderContents);
+  chatMap = JSON.parse(chatFolderContents.files["CONFIG.JSON"]?.content ?? "{}") ?? {}; // uuid: { uuid, name, description }
+  await writeFile(chatFolder, "CONFIG.JSON", JSON.stringify(chatMap));
+  for (const uuid of Object.keys(chatMap)) {
+    chatMap[uuid].content = JSON.parse(chatFolderContents.files[uuid + ".JSON"]).content;
+  }
+  const list = get("chat-list");
 
-newChatMain.classList.add("active");
-
-const actualNewChatMain = make("div");
-const h1ForNewChat = make("h1");
-h1ForNewChat.textContent = "Make a new chat";
-const pForNewChat = make("p");
-pForNewChat.textContent = `Create a new chat with your Stage 3 model (currently ${MODELS_TO_USE[2][0]}). All of your summaries are automatically added.`;
-actualNewChatMain.append(h1ForNewChat, pForNewChat);
-actualNewChatMain.id = "chat-page-newChat";
-actualNewChatMain.classList.add("chat-page", "flex", "column");
-actualNewChatMain.dataset.uuid = "newChat";
-get("chat-main").append(actualNewChatMain);
-
-for (const item of Object.values(chatMap)) {
-  if (item.uuid === "newChat") continue;
-  const d = make("div");
-  d.dataset.uuid = item.uuid;
-  d.id = "chat-list-item-" + item.uuid;
-  d.classList.add("chat-list-item");
-  list.append(d);
-  const h = make("h3");
-  h.textContent = item.name;
-  d.append(h);
+  const newChatMain = make("div");
+  newChatMain.id = "chat-list-item-newChat";
+  newChatMain.classList.add("chat-list-item");
+  list.append(newChatMain);
+  const hforChat = make("h3");
+  hforChat.textContent = "New Chat";
+  newChatMain.append(hforChat);
   const p = make("p");
-  p.textContent = item.description;
-  d.append(p);
-  d.addEventListener("click", () => {
-    switchChat(item.uuid);
+  p.textContent = "Create a new chat about your summaries";
+  newChatMain.append(p);
+  newChatMain.addEventListener("click", () => {
+    switchChat("newChat");
   });
 
+  newChatMain.classList.add("active");
+
+  const actualNewChatMain = make("div");
+  const h1ForNewChat = make("h1");
+  h1ForNewChat.textContent = "Make a new chat";
+  const pForNewChat = make("p");
+  pForNewChat.textContent = `Create a new chat with your Stage 3 model (currently ${MODELS_TO_USE[2][0]}). All of your summaries are automatically added.`;
+  actualNewChatMain.append(h1ForNewChat, pForNewChat);
+  actualNewChatMain.id = "chat-page-newChat";
+  actualNewChatMain.classList.add("chat-page", "flex", "column");
+  actualNewChatMain.dataset.uuid = "newChat";
+  get("chat-main").append(actualNewChatMain);
+
+  for (const item of Object.values(chatMap)) {
+    if (item.uuid === "newChat") continue;
+    const d = make("div");
+    d.dataset.uuid = item.uuid;
+    d.id = "chat-list-item-" + item.uuid;
+    d.classList.add("chat-list-item");
+    list.append(d);
+    const h = make("h3");
+    h.textContent = item.name;
+    d.append(h);
+    const p = make("p");
+    p.textContent = item.description;
+    d.append(p);
+    d.addEventListener("click", () => {
+      switchChat(item.uuid);
+    });
+
+    createChatDiv(item.uuid);
+  }
+}
+
+if (hasInit) initChats();
+
+function createChatDiv(uuid) {
+  if (!uuid) return;
   const cd = make("div");
-  cd.innerHTML = renderChat(item.uuid);
-  cd.id = "chat-page-" + item.uuid;
+  cd.innerHTML = renderChat(uuid);
+  cd.id = "chat-page-" + uuid;
   cd.classList.add("chat-page", "flex", "column");
-  cd.dataset.uuid = item.uuid;
+  cd.dataset.uuid = uuid;
   get("chat-main").append(cd);
 }
 
@@ -823,6 +849,7 @@ for (const c of document.querySelectorAll(".chat-page")) {
 }
 
 function switchChat(uuid) {
+  activeChat = uuid;
   for (const c of document.querySelectorAll(".chat-page")) {
     console.log(c);
     c.style.display = "none";
@@ -853,13 +880,14 @@ async function sendMessage() {
         },
       ],
     };
+    activeChat = uuid;
     const resAwait = server({ models: MODELS_TO_USE, prompt: msg, summaries: await readSettings("summaries", "SUMMARIES.JSON") });
     chatMap[uuid].content.push({ role: "system", content: "Thinking..." });
     const res = await resAwait;
     chatMap[uuid].content[chatMap[uuid].content.length - 1] = res;
     await writeFile(chatFolder, uuid + ".JSON", JSON.stringify({ content: chatMap[uuid].content }));
     await writeFile(chatFolder, "CONFIG.JSON", JSON.stringify(chatMap));
-    renderChat(uuid);
+    createChatDiv(uuid);
   } else {
     chatMap[activeChat].content.push({ role: "user", content: msg });
     const res = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content });
