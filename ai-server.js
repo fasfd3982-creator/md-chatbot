@@ -295,8 +295,11 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
             ],
             apiKey: key,
             apiEndpoint: endpoint,
-            maxTokens: 2048,
+            maxTokens: 5092,
           });
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(response));
+          return;
         }
       }
       res.writeHead(400, { "Content-Type": "application/json" });

@@ -519,6 +519,8 @@ async function summarizeBatch(fileSet) {
   return await Promise.allSettled(promises);
 }
 
+console.warn(uuidMap, inputContents.files);
+
 async function summarizeAll() {
   filesSummarized = 0;
   console.log("summarizing");
@@ -527,7 +529,10 @@ async function summarizeAll() {
   const files = shuffle(
     Object.values(outputContents.files)
       .filter((v) => !forbiddenEntries.includes(v.name))
+      .filter((v) => !v.files)
       .filter((v) => {
+        console.log(v.name);
+
         return inputContents.files[uuidMap[v.name.replace(".md", "")].name];
       }),
   );
@@ -726,8 +731,14 @@ let currentTheme;
 currentTheme = await readSettings("theme");
 setTheme(currentTheme ?? "Velvet Dusk");
 
-const chatFolder = output.getDirectoryHandle("chats", { create: true });
-const chatMap = (await readSettings("chatMap")) ?? {}; // uuid: { uuid, name, content, description }
+const chatFolder = await output.getDirectoryHandle("chats", { create: true });
+let chatFolderContents = await readDir(chatFolder);
+console.log(chatFolderContents.files["CONFIG.JSON"], chatFolderContents);
+const chatMap = JSON.parse(chatFolderContents.files["CONFIG.JSON"].content ?? "{}") ?? {}; // uuid: { uuid, name, description }
+await writeFile(chatFolder, "CONFIG.JSON", JSON.stringify(chatMap));
+for (const uuid of Object.keys(chatMap)) {
+  chatMap[uuid].content = JSON.parse(chatFolderContents.files[uuid + ".JSON"]).content;
+}
 const list = get("chat-list");
 
 const newChatMain = make("div");
@@ -824,6 +835,38 @@ function switchChat(uuid) {
   get("chat-list-item-" + uuid).classList.add("active");
 }
 
+async function sendMessage() {
+  const input = get("chat-input");
+  const msg = input.value;
+  input.value = "";
+
+  if (activeChat === "newChat") {
+    const uuid = crypto.randomUUID();
+    chatMap[uuid] = {
+      uuid,
+      name: "New Chat",
+      description: "Description here!",
+      content: [
+        {
+          role: "user",
+          content: msg,
+        },
+      ],
+    };
+    const resAwait = server({ models: MODELS_TO_USE, prompt: msg, summaries: await readSettings("summaries", "SUMMARIES.JSON") });
+    chatMap[uuid].content.push({ role: "system", content: "Thinking..." });
+    const res = await resAwait;
+    chatMap[uuid].content[chatMap[uuid].content.length - 1] = res;
+    await writeFile(chatFolder, uuid + ".JSON", JSON.stringify({ content: chatMap[uuid].content }));
+    await writeFile(chatFolder, "CONFIG.JSON", JSON.stringify(chatMap));
+    renderChat(uuid);
+  } else {
+    chatMap[activeChat].content.push({ role: "user", content: msg });
+    const res = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content });
+    chatMap[activeChat].content.push({ role: "system", content: "Thinking..." });
+  }
+}
+
 //#endregion
 ////////////////////
 // Init Functions //
@@ -837,6 +880,17 @@ function setupEventListeners() {
     { id: "censorFiles", f: runStages1And2 },
     { id: "updateSidebarBtn", f: updateSidebar },
     { id: "changeTheme", f: showPopup, p: ["theme"] },
+    { id: "sendMessage", f: sendMessage },
+    {
+      id: "chat-input",
+      t: "keydown",
+      f: (e) => {
+        if (e.key !== "Enter") return;
+        if (e.shiftKey) return;
+        e.preventDefault();
+        sendMessage();
+      },
+    },
   ];
 
   for (const e of eventListeners) {
