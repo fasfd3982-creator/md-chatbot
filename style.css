@@ -12,10 +12,13 @@
 .chat-list-item {
   min-width: auto;
   border: 2px solid var(--border);
+  border-radius: 10px;
+  background-color: var(--submain);
+  width: 100%;
 }
 
-.chat-list-item .active {
-  border: 10px solid var(--accent);
+.chat-list-item.active {
+  border: 2px solid var(--accent);
 }
 
 p {
@@ -56,14 +59,32 @@ button:hover {
 }
 
 #chat-list {
+  gap: 10px;
   border: 2px solid var(--border);
   border-radius: 10px;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 10px;
 }
 
 #chat-main {
   border: 2px solid var(--border);
   border-left: 0px solid black !important;
   border-radius: 10px;
+}
+
+#chat-main-and-input-holder {
+  display: grid;
+  grid-template-rows: 90% 10%;
+  height: 100%;
+}
+
+#chat-input {
+  height: 100%;
+  border: 2px solid var(--border);
+  resize: none;
+  outline: none;
+  padding-bottom: 0px;
 }
 
 .main {
@@ -94,6 +115,18 @@ button {
 
 p {
   color: var(--sub);
+}
+
+h1 {
+  border: 2px solid var(--border);
+  background-color: var(--submain);
+  padding: 3px;
+  color: var(--text);
+  border-radius: 10px;
+}
+
+#updateSidebarBtn {
+  background-color: var(--submain);
 }
 
 body {
@@ -157,6 +190,8 @@ label {
   flex-direction: row;
   justify-content: flex-end;
   align-items: center;
+  width: 100%;
+  margin-right: 10px;
 }
 
 .aiMsgContainer {
@@ -164,13 +199,17 @@ label {
   flex-direction: row;
   justify-content: flex-start;
   align-items: center;
+  width: 100%;
+  margin-left: 10px;
+  padding: 10px;
 }
 
 .userMsg,
 .aiMsg {
-  background-color: var(--main);
+  background-color: var(--submain);
   border: 2px solid var(--border);
   color: var(--sub);
   border-radius: 15px;
   max-width: 40vw;
+  padding: 10px;
 }
