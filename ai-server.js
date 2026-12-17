@@ -260,39 +260,39 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
           return;
         }
         case 3: {
-          response = await promptAI({
+          const response = await promptAI({
             models: models[stage - 1],
-            messages: data.messages || [
+            messages: [
               {
                 role: "system",
                 content: `Use all provided summaries to answer the user's question objectively. Do not sugarcoat, bend the truth, or otherwise change answers to better suit the user. When responding, preserve all bracketed tags, such as [PERSON_3] or [RESTAURANT_7].`,
               },
               {
                 role: "user",
-                content: "This is my question: " + data.prompt + ". Use these summaries: " + data.summaries,
+                content: "These are the summaries: " + data.summaries,
               },
-            ],
-            tools: [
-              {
-                type: "function",
-                function: {
-                  name: "get_entry",
-                  description: "Get the full text for an entry, instead of the summary. Do not use unnecessarily.",
-                  strict: true,
-                  parameters: {
-                    type: "object",
-                    properties: {
-                      date: {
-                        type: "string",
-                        description: "Date of the entry. Must be formatted as YYYY-MM-DD.",
-                      },
-                    },
-                    required: ["date"],
-                    additionalProperties: false,
-                  },
-                },
-              },
-            ],
+            ].push(data?.messages || []),
+            // tools: [
+            //   {
+            //     type: "function",
+            //     function: {
+            //       name: "get_entry",
+            //       description: "Get the full text for an entry, instead of the summary. Do not use unnecessarily.",
+            //       strict: true,
+            //       parameters: {
+            //         type: "object",
+            //         properties: {
+            //           date: {
+            //             type: "string",
+            //             description: "Date of the entry. Must be formatted as YYYY-MM-DD.",
+            //           },
+            //         },
+            //         required: ["date"],
+            //         additionalProperties: false,
+            //       },
+            //     },
+            //   },
+            // ],
             apiKey: key,
             apiEndpoint: endpoint,
             maxTokens: 5092,
