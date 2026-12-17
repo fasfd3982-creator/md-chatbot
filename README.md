@@ -59,3 +59,11 @@ As noted in the [description](#description), the site has a clean interface. It 
 I used AI for the boilerplate functions (such as writeFile/readDir, since I don't know how to use the low-level direct Filesystem API, or the IndexedDB handlers, since those have some weird handling), as well as the boilerplate for the server, since I don't know how Node.JS direct syntax, as well as the promptAi function in the server, since I also don't know the correct format for Openrouter API requests.
 
 I also used AI for debugging, when I was running into weird issues that I couldn't diagnose, such as weird writing. However, recently I've been able to do more debugging myself - whether that's because I'm getting better, or because the issues have been more straightforward, I don't know.
+
+## Screenshots
+
+This section is just to show the interface via images.
+
+![main-interface](./images/main-interface.png)
+
+![theme-picker](./images/theme-picker.png)
