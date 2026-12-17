@@ -212,6 +212,7 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
         // stage 2 is full-file summarizing
         case 2: {
           console.log("Stage 2");
+          console.log(data);
           const raw = await promptAI({
             models: models[stage - 1],
             messages: [
@@ -227,7 +228,7 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
               },
               {
                 role: "user",
-                content: "Summarize this: " + data.entry,
+                content: "Summarize this: " + data.entry.content,
               },
             ],
             apiKey: key,
@@ -254,12 +255,14 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
               },
             },
           });
+          console.log(raw);
           const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify(parsed));
           return;
         }
         case 3: {
+          console.log(data);
           const response = await promptAI({
             models: models[stage - 1],
             messages: [
@@ -271,7 +274,8 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
                 role: "user",
                 content: "These are the summaries: " + data.summaries,
               },
-            ].push(data?.messages || []),
+              ...(data?.messages || []),
+            ],
             // tools: [
             //   {
             //     type: "function",
@@ -297,6 +301,7 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
             apiEndpoint: endpoint,
             maxTokens: 5092,
           });
+          console.log(response);
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify(response));
           return;

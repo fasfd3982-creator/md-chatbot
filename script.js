@@ -522,6 +522,8 @@ async function summarizeFile(file, date, name) {
 }
 
 async function summarizeBatch(fileSet) {
+  console.log("from summarizeBatch");
+  console.log(fileSet);
   const promises = [];
   for (const f of fileSet) {
     promises.push(summarizeFile(f.content, f.date, f.name));
@@ -556,11 +558,13 @@ async function summarizeAll() {
     console.log(files + " and " + batch);
     for (let i in batch) {
       const f = batch[i];
-      batch[i] = { content: f, date: uuidMap[f.name.replace(".md", "")].date };
+      batch[i] = { content: f, date: uuidMap[f.name.replace(".md", "")].date, name: f.name.replace(".md", "") };
     }
     const raw = await summarizeBatch(batch);
+    console.log(raw, batch);
 
     for (let r of raw) {
+      console.log(r);
       r = r.value;
       const formatted = `${shiftDate(r.date, 0)} | ${r.mood} | ${r.interestingness} ${r.coolness} ${r.unusualness} ${r.fun} | ${r.themes.join(" ")} | ${r.summary.replaceAll("|", "-")}`;
       summaries.push({ content: formatted, date: r.date.replace(".md", "") });
@@ -753,7 +757,7 @@ async function initChats() {
   chatMap = JSON.parse(chatFolderContents.files["CONFIG.JSON"]?.content ?? "{}") ?? {}; // uuid: { uuid, name, description }
   await writeFile(chatFolder, "CONFIG.JSON", JSON.stringify(chatMap));
   for (const uuid of Object.keys(chatMap)) {
-    chatMap[uuid].content = JSON.parse(chatFolderContents.files[uuid + ".JSON"]).content;
+    chatMap[uuid].content = JSON.parse(chatFolderContents.files[uuid + ".JSON"].content).content;
   }
   const list = get("chat-list");
 
@@ -884,15 +888,16 @@ async function sendMessage() {
       ],
     };
     activeChat = uuid;
-    const resAwait = server({ models: MODELS_TO_USE, messages: [{ role: "user", content: msg }], summaries: await readSettings("summaries", "SUMMARIES.JSON") }, 3);
+    console.log(await readSettings("summaries", "SUMMARIES.JSON"));
+    const resAwait = server({ models: MODELS_TO_USE, messages: [{ role: "user", content: msg }], summaries: JSON.stringify(await readSettings("summaries", "SUMMARIES.JSON")) }, 3);
+    createChatDiv(uuid);
+    createSidebarChatItem(uuid);
+    switchChat(uuid);
     chatMap[uuid].content.push({ role: "system", content: "Thinking..." });
     const res = await resAwait;
     chatMap[uuid].content[1] = { role: "system", content: res };
     await writeFile(chatFolder, uuid + ".JSON", JSON.stringify({ content: chatMap[uuid].content }));
     await writeFile(chatFolder, "CONFIG.JSON", JSON.stringify(chatMap));
-    createChatDiv(uuid);
-    createSidebarChatItem(uuid);
-    switchChat(uuid);
   } else {
     chatMap[activeChat].content.push({ role: "user", content: msg });
     const resAwait = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content, summaries: await readSettings("summaries", "SUMMARIES.JSON") }, 3);
