@@ -3,6 +3,15 @@
 //////////////////////
 //#region Helper Functions
 
+// this is my own helper
+function log(obj) {
+  for (const [k, v] of Object.entries(obj)) {
+    console.log(k);
+    console.log(v);
+    console.log("\n");
+  }
+}
+
 async function writeSettings(k, v, arr = null, d = "SETTINGS.JSON") {
   if ((!k || !v) && !arr) return;
   if (!output) {
@@ -180,6 +189,7 @@ const MODELS_TO_USE = [
   ["google/gemini-2.5-flash-lite", "google/gemini-3.1-flash-lite" /*"liquid/lfm-2.5-24b-a2b", "deepseek/deepseek-v4-flash"*/],
   ["~anthropic/claude-haiku-latest" /*"openai/gpt-6-luna"*/],
   ["~anthropic/claude-sonnet-latest"],
+  ["~anthropic/claude-haiku-latest"],
 ];
 const SERVER_URL = "http://localhost:3493";
 // this function written by me
@@ -750,15 +760,22 @@ setTheme(currentTheme ?? "Velvet Dusk");
 let chatFolder = null;
 let chatMap = {};
 
+async function saveChats() {
+  for (const v of Object.values(chatMap)) {
+    writeFile(chatFolder, v.uuid + ".JSON", JSON.stringify(v));
+  }
+}
+
 async function initChats() {
   chatFolder = await output.getDirectoryHandle("chats", { create: true });
   let chatFolderContents = await readDir(chatFolder);
-  console.log(chatFolderContents.files["CONFIG.JSON"], chatFolderContents);
-  chatMap = JSON.parse(chatFolderContents.files["CONFIG.JSON"]?.content ?? "{}") ?? {}; // uuid: { uuid, name, description }
-  await writeFile(chatFolder, "CONFIG.JSON", JSON.stringify(chatMap));
-  for (const uuid of Object.keys(chatMap)) {
-    chatMap[uuid].content = JSON.parse(chatFolderContents.files[uuid + ".JSON"].content).content;
+  console.log(chatFolderContents);
+  for (const file of Object.values(chatFolderContents.files)) {
+    const data = JSON.parse(file.content);
+    console.log(data);
+    chatMap[data.uuid] = { uuid: data.uuid, name: data.name, description: data.description, content: data.content };
   }
+  console.log(chatMap);
   const list = get("chat-list");
 
   const newChatMain = make("div");
@@ -793,6 +810,7 @@ async function initChats() {
 
     createChatDiv(item.uuid);
   }
+  switchChat("newChat");
 }
 
 if (hasInit) initChats();
@@ -808,14 +826,17 @@ function createSidebarChatItem(uuid) {
   list.append(d);
   const h = make("h3");
   h.textContent = item.name;
+  h.id = "chat-title-" + uuid;
   d.append(h);
   const p = make("p");
   p.textContent = item.description;
+  p.id = "chat-description-" + uuid;
   d.append(p);
   d.addEventListener("click", () => {
     switchChat(item.uuid);
   });
 }
+
 function createChatDiv(uuid) {
   if (!uuid) return;
   const cd = make("div");
@@ -890,21 +911,30 @@ async function sendMessage() {
     activeChat = uuid;
     console.log(await readSettings("summaries", "SUMMARIES.JSON"));
     const resAwait = server({ models: MODELS_TO_USE, messages: [{ role: "user", content: msg }], summaries: JSON.stringify(await readSettings("summaries", "SUMMARIES.JSON")) }, 3);
+    const nameDescAwait = server({ models: MODELS_TO_USE, prompt: msg }, 4);
+    chatMap[uuid].content.push({ role: "system", content: "Thinking..." });
     createChatDiv(uuid);
     createSidebarChatItem(uuid);
     switchChat(uuid);
-    chatMap[uuid].content.push({ role: "system", content: "Thinking..." });
     const res = await resAwait;
+    const nameDesc = await nameDescAwait;
+    chatMap[uuid].name = nameDesc.name;
+    chatMap[uuid].description = nameDesc.description;
     chatMap[uuid].content[1] = { role: "system", content: res };
     await writeFile(chatFolder, uuid + ".JSON", JSON.stringify({ content: chatMap[uuid].content }));
-    await writeFile(chatFolder, "CONFIG.JSON", JSON.stringify(chatMap));
+    await saveChats();
+    get("chat-page-" + uuid).innerHTML = renderChat(uuid);
+    get("chat-title-" + uuid).textContent = chatMap[uuid].name;
+    get("chat-description-" + uuid).textContent = chatMap[uuid].description;
   } else {
     chatMap[activeChat].content.push({ role: "user", content: msg });
     const resAwait = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content, summaries: await readSettings("summaries", "SUMMARIES.JSON") }, 3);
     chatMap[activeChat].content.push({ role: "system", content: "Thinking..." });
+    get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
     const res = await resAwait;
     chatMap[activeChat].content[chatMap[activeChat].content.length - 1] = { role: "system", content: res };
-    await writeFile(chatFolder, activeChat + ".JSON", chatMap);
+    await writeFile(chatFolder, activeChat + ".JSON", JSON.stringify(chatMap));
+    get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
   }
 }
 

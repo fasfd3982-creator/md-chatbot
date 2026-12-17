@@ -164,6 +164,7 @@ Partial dates such as July 4th or December 2026 should be removed if they contai
 Furthermore, censor only specific local or private details that could identify someone or their location, such as a transit line, specific school name, or specific local business. 
 Do NOT censor general software, apps, games, school subjects, sports, hobbies, days of the week, or generic places (like "library" or "school"). For specific local or private details, use Other (Description) in "type".
 Treat words inside double brackets like [[...]] the exact same way—do NOT censor them if they refer to general hobbies, sports, software, clubs, or school topics. However, if they contain any sensitive data, ALWAYS censor them.
+**Remember, do not overcensor**. You should not overly censor chunks, only what you think is PII.
 {
   "pii": 
   [
@@ -300,10 +301,53 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
             apiKey: key,
             apiEndpoint: endpoint,
             maxTokens: 5092,
+            effort: "low",
           });
           console.log(response);
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify(response));
+          return;
+        }
+        case 4: {
+          console.log("Stage 4");
+          console.log(data);
+          const raw = await promptAI({
+            models: models[stage - 1],
+            messages: [
+              {
+                role: "system",
+                content: `Based on the user's prompt, give a name for the chat and a description for the chat. The name should be a brief
+                overview of the general idea of the chat, 5 words at most. The description should go into a bit more detail, while still
+                staying short, at 1 sentence at most.`,
+              },
+              {
+                role: "user",
+                content: "This is my prompt: " + data.prompt,
+              },
+            ],
+            apiKey: key,
+            apiEndpoint: endpoint,
+            maxTokens: 200,
+            jsonMode: true,
+            effort: "none",
+            json_schema: {
+              name: "metadata",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  name: { type: "string", description: "5 words at most." },
+                  description: { type: "string", description: "1 sentence at most." },
+                },
+                required: ["name", "description"],
+                additionalProperties: false,
+              },
+            },
+          });
+          console.log(raw);
+          const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(parsed));
           return;
         }
       }

@@ -19,9 +19,10 @@ For others, follow these steps to utilize this setup on your own.
       ["google/gemini-2.5-flash-lite" /*"liquid/lfm-2.5-24b-a2b", "deepseek/deepseek-v4-flash"*/],
       ["~anthropic/claude-haiku-latest" /*"openai/gpt-6-luna"*/],
       ["~anthropic/claude-sonnet-latest"],
+      ["~anthropic/claude-haiku-latest"]
     ];
     ```
-    and change the options to what models you would like to use. In the first inner `[]`, provide a list of models to use for Stage 1, censoring. In the second inner `[]`, provide a list of models to use for Stage 2, summarizing. In the third inner `[]`, provide a list of models to use for Stage 3, chatting. My personal choices are already provided. I recommend that you use a dirt-cheap model for Stage 1, a budget model for Stage 2, and then your personal favorite model for Stage 3, as long as it's not insanely pricey.
+    and change the options to what models you would like to use. In the first inner `[]`, provide a list of models to use for Stage 1, censoring. In the second inner `[]`, provide a list of models to use for Stage 2, summarizing. In the third inner `[]`, provide a list of models to use for Stage 3, chatting. My personal choices are already provided. I recommend that you use a dirt-cheap model for Stage 1, a budget model for Stage 2, and then your personal favorite model for Stage 3, as long as it's not insanely pricey. Stage 4 can be really any model, since it's just used to get a name and description for the chat - nothing sensitive.
       1. If you want to use just one model, it still requires the `[` and `]` brackets - just provide one model in the list.
 
     2. Remember to wrap your API key and endpoint in quotes, such as `"sk-or-v1-42..."` for your API key and `"https://openrouter.ai/api/v1"` for your endpoint. 
