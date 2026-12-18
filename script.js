@@ -576,7 +576,7 @@ async function summarizeAll() {
     for (let r of raw) {
       console.log(r);
       r = r.value;
-      const formatted = `${shiftDate(r.date, 0)} | ${r.mood} | ${r.interestingness} ${r.coolness} ${r.unusualness} ${r.fun} | ${r.themes.join(" ")} | ${r.summary.replaceAll("|", "-")}`;
+      const formatted = `${r.date} | ${r.mood} | ${r.interestingness} ${r.coolness} ${r.unusualness} ${r.fun} | ${r.themes.join(" ")} | ${r.summary.replaceAll("|", "-")}`;
       summaries.push({ content: formatted, date: r.date.replace(".md", "") });
     }
   }
