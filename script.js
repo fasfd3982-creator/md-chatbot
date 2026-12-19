@@ -186,7 +186,7 @@ await save();
 const API_KEY = null;
 const API_ENDPOINT = null;
 const MODELS_TO_USE = [
-  ["google/gemini-2.5-flash-lite", "google/gemini-3.1-flash-lite" /*"liquid/lfm-2.5-24b-a2b", "deepseek/deepseek-v4-flash"*/],
+  ["google/gemini-3.1-flash-lite" /*"liquid/lfm-2.5-24b-a2b", "deepseek/deepseek-v4-flash"*/],
   ["~anthropic/claude-haiku-latest" /*"openai/gpt-6-luna"*/],
   ["~anthropic/claude-sonnet-latest"],
   ["~anthropic/claude-haiku-latest"],
@@ -344,25 +344,43 @@ let chunksCensored = 0;
 
 let newFiles = {};
 
-async function censorChunk(c, totalChunks, totalFiles) {
-  let newFiles = {};
-
-  const updateDisplay = (i, current = chunksCensored, total = totalChunks, fileCount = totalFiles) => {
-    get("censoringStatus").textContent = current + " / " + total + " chunks censored (" + fileCount + " total files)";
-  };
+async function censorChunk(c) {
   try {
     const raw = await server({ chunk: c.chunk, models: MODELS_TO_USE }, 1);
     let piis = (raw.pii || []).sort((a, b) => b.text.length - a.text.length);
+    return { piis, chunk: c };
+  } catch (err) {
+    //chunksCensored -= 1;
+    console.log(err.message);
+  }
+
+  return newFiles;
+}
+
+async function censorBatch(newFiles, cSet, totalChunks, totalFiles) {
+  const promises = [];
+  const updateDisplay = (i, current = chunksCensored, total = totalChunks, fileCount = totalFiles) => {
+    get("censoringStatus").textContent = current + " / " + total + " chunks censored (" + fileCount + " total files)";
+  };
+  for (const c of cSet) {
+    promises.push(censorChunk(c, totalChunks, totalFiles));
+  }
+  const returns = await Promise.all(promises);
+  // this is now the array of all pii, needs to be censored one at a time
+  // reason to keep it as nested arrays is so you can iterate through each chunk, update the display and have its own chunk properties, and then go through all of its pii
+
+  for (const chunk of returns) {
+    const c = structuredClone(chunk.chunk);
     let censoredChunk = c.chunk;
     const i = c.i;
     const date = c.name.slice(0, 10);
-    for (const pii of piis) {
+    for (const pii of chunk.piis) {
       // so what you want to do - for each type of PII, assign each unique text for it a number
       let number = 1;
       if (!pii.type) pii.type = "UNSPECIFIED_TYPE";
       if (pii.type.toUpperCase().includes("OTHER (")) pii.type = pii.type.toUpperCase().replace("OTHER (", "").replace(")", "");
       if (!numbers[pii.type.toUpperCase()]) {
-        numbers[pii.type.toUpperCase()] = [{ name: pii.text.toUpperCase(), number: 1 }];
+        numbers[pii.type.toUpperCase()] = [{ name: pii.text.toUpperCase(), number: 1, original: pii.text }];
       } else {
         let found = false;
         for (const item of numbers[pii.type.toUpperCase()]) {
@@ -370,12 +388,13 @@ async function censorChunk(c, totalChunks, totalFiles) {
           if (item.name === pii.text.toUpperCase()) {
             number = item.number;
             found = true;
+            break;
           }
         }
 
         if (!found) {
           number = numbers[pii.type.toUpperCase()].length + 1;
-          numbers[pii.type.toUpperCase()].push({ name: pii.text.toUpperCase(), number });
+          numbers[pii.type.toUpperCase()].push({ name: pii.text.toUpperCase(), number, original: pii.text });
         }
       }
       // this regex logic is ai
@@ -399,21 +418,12 @@ async function censorChunk(c, totalChunks, totalFiles) {
     newFiles[c.name][0] = date + "," + c.lastModified + "," + c.uuid;
     chunksCensored += 1;
     updateDisplay();
-  } catch (err) {
-    //chunksCensored -= 1;
-    console.log(err.message);
   }
 
-  return newFiles;
-}
-
-async function censorBatch(newFiles, cSet, totalChunks, totalFiles) {
-  const promises = [];
-  for (const c of cSet) {
-    promises.push(censorChunk(c, totalChunks, totalFiles));
-  }
-  const returns = await Promise.all(promises);
   await save();
+  return newFiles;
+
+  // IK this code doesn't run, left it in incase I need it, but I think it's fine as above
   // now we have an array of all of the newFiles, so we have to combine them and combine them into the original newFiles as well
   let newNewFiles = structuredClone(newFiles);
   for (const nf of returns) {
@@ -443,6 +453,8 @@ async function censor() {
   const files = flattenDir(inputContents);
   const rewriteOnlyNew = confirm("Censor only new files? If canceled, all files will be re-censored");
 
+  if (!rewriteOnlyNew) numbers = {};
+
   const settingsFileData = (await readSettings("files")) ?? {};
   // this will be stored as { name: { name, uuid, lastModified } }
   for (let i = files.length - 1; i >= 0; i--) {
@@ -463,6 +475,7 @@ async function censor() {
     const content = chunkMDFile(file.content);
     for (let i = 0; i < content.length; i++) {
       const c = content[i];
+      if (forbiddenEntries.includes(file.name)) continue;
       chunks.push({ name: file.name, lastModified: file.lastModified, chunk: c, i, uuid: lastModifiedUUIDS[file.name].uuid });
     }
   }
@@ -761,7 +774,9 @@ let chatFolder = null;
 let chatMap = {};
 
 async function saveChats() {
+  console.log("save chats");
   for (const v of Object.values(chatMap)) {
+    console.log(v);
     writeFile(chatFolder, v.uuid + ".JSON", JSON.stringify(v));
   }
 }
@@ -862,7 +877,15 @@ function renderChat(uuid) {
     if (msg.role === "user") {
       html += userMsgTemplate.replace("[CONTENT]", msg.content);
     } else {
-      html += aiMsgTemplate.replace("[CONTENT]", msg.content);
+      let aiContent = aiMsgTemplate.replace("[CONTENT]", msg.content);
+      console.log("old ai content", aiContent);
+      for (const [type, items] of Object.entries(numbers)) {
+        for (const data of items) {
+          aiContent = aiContent.replaceAll(`[${type}_${data.number}]`, data.original);
+        }
+      }
+      console.log("new ai content", aiContent);
+      html += aiContent;
     }
   }
   return html;
@@ -921,7 +944,6 @@ async function sendMessage() {
     chatMap[uuid].name = nameDesc.name;
     chatMap[uuid].description = nameDesc.description;
     chatMap[uuid].content[1] = { role: "system", content: res };
-    await writeFile(chatFolder, uuid + ".JSON", JSON.stringify({ content: chatMap[uuid].content }));
     await saveChats();
     get("chat-page-" + uuid).innerHTML = renderChat(uuid);
     get("chat-title-" + uuid).textContent = chatMap[uuid].name;
@@ -933,7 +955,7 @@ async function sendMessage() {
     get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
     const res = await resAwait;
     chatMap[activeChat].content[chatMap[activeChat].content.length - 1] = { role: "system", content: res };
-    await writeFile(chatFolder, activeChat + ".JSON", JSON.stringify(chatMap));
+    await saveChats();
     get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
   }
 }

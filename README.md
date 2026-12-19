@@ -6,6 +6,7 @@ See [this document](USAGE.md) for information on how to use this setup yourself.
 
 | Name                   | Hours Gained  | Total Hours | Notes / details                                                                                    |
 | ---------------------- | ------------- | ----------- | -------------------------------------------------------------------------------------------------- |
+| Batched Number Messups | \+ 1.3 hours  | 26.9 hours  | Fixed a really big bug, which actually wasn't that hard to fix                                     |
 | README Update          | \+ 1.7 hours  | 25.6 hours  | Wrote up all of the "documentation" in the README. Very informal documentation.                    |
 | Stage 3 working        | \+ 0.9 hours  | 23.9 hours  | Stage 3 is working! Pretty proud of that. Don't worry about the fact that messages don't render... |
 | Bugfixes and lots more | \+ 4.0 hours  | 23.0 hours  | I keep forgetting! Anyways, styling and bugfixes, really need to be better w/ the table            |
