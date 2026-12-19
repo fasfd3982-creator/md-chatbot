@@ -233,13 +233,16 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
             messages: [
               {
                 role: "system",
-                content: `Summarize the provided entry. Be objective, and note the most important, interesting, or unusual events, interesting things, or unusual things. 
-                Provide a 2-4 sentence summary, as well as other parameters. The response should be a JSON object. 
+                content: `Summarize the provided entry. Be objective, and note the most important, interesting, or unusual events.
+                Write in the second person, using "you", "your", etc.
+                Provide a summary, with 2-4 dense, factual sentences, as well as other parameters. The response should be a JSON object.
+                Do not smooth over setbacks or uncertainties, and preserve exact statistics (such as preserving "I got 40% to my $1000 savings goal!").
                 For coolness, interestingness, unusualness, and fun, provide objective scores based on the day's events, as a number between 1 and 10. 
                 Use these anchors: 1 = completely routine/mundane, 5 = moderately notable, 10 = once-in-a-year standout. 
                 For themes, provide an array of words or phrases that were general themes of the day; e.g. ["coding", "chipotle", "friends"]. If a ## Links section is provided, include all links as themes. 
-                For mood, provide a one-word description for the general mood; e.g. "fun", "bored", "chill". 
-                When writing summaries, preserve all bracketed tags, such as [PERSON_1] or [LOCATION_3] as they are. Do not mention tags or formatting rules in the summary `,
+                For mood, provide a one-word description for the general mood; e.g. "fun", "bored", "chill".
+                When writing summaries, preserve all bracketed tags, such as [PERSON_1] or [LOCATION_3] as they are. Do not mention tags or formatting rules in the summary
+                 `,
               },
               {
                 role: "user",
@@ -248,7 +251,7 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
             ],
             apiKey: key,
             apiEndpoint: endpoint,
-            maxTokens: 750,
+            maxTokens: 900,
             jsonMode: true,
             effort: "none",
             json_schema: {

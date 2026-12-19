@@ -853,10 +853,15 @@ function createSidebarChatItem(uuid) {
   });
 }
 
+function scrollToBottomInChatPage() {
+  get("chat-main").scrollTop = get("chat-main").scrollHeight;
+}
+
 function createChatDiv(uuid) {
   if (!uuid) return;
   const cd = make("div");
   cd.innerHTML = renderChat(uuid);
+  scrollToBottomInChatPage();
   cd.id = "chat-page-" + uuid;
   cd.classList.add("chat-page", "flex", "column");
   cd.dataset.uuid = uuid;
@@ -875,9 +880,10 @@ function renderChat(uuid) {
     <p class="aiMsg">[CONTENT]</p>
   </div>`;
   for (const msg of content) {
+    if (!msg.content) continue;
     if (msg.role === "user") {
       html += userMsgTemplate.replace("[CONTENT]", msg.content);
-    } else {
+    } else if (msg.role === "assistant" || msg.role === "system") {
       let aiContent = aiMsgTemplate.replace("[CONTENT]", msg.content);
       console.log("old ai content", aiContent);
       for (const [type, items] of Object.entries(numbers)) {
@@ -1023,6 +1029,7 @@ async function sendMessage() {
       const newResAwait = server({ models: MODELS_TO_USE, messages: chatMap[uuid].content, summaries: JSON.stringify(await readSettings("summaries", "SUMMARIES.JSON")) }, 3);
       chatMap[uuid].content.push({ role: "assistant", content: "Thinking..." }); // new Thinking...
       get("chat-page-" + uuid).innerHTML = renderChat(uuid);
+      scrollToBottomInChatPage();
 
       const newRes = await newResAwait;
       chatMap[uuid].content.pop(); // remove Thinking... again
@@ -1033,11 +1040,14 @@ async function sendMessage() {
 
     await saveChats();
     get("chat-page-" + uuid).innerHTML = renderChat(uuid);
+    scrollToBottomInChatPage();
   } else {
     chatMap[activeChat].content.push({ role: "user", content: msg });
     const resAwait = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content, summaries: JSON.stringify(await readSettings("summaries", "SUMMARIES.JSON")) }, 3);
     chatMap[activeChat].content.push({ role: "assistant", content: "Thinking..." });
     get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
+    scrollToBottomInChatPage();
+
     const res = await resAwait;
     if (res.tool_calls) {
       chatMap[activeChat].content.pop(); // remove the Thinking... thing
@@ -1046,6 +1056,7 @@ async function sendMessage() {
       const newResAwait = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content, summaries: JSON.stringify(await readSettings("summaries", "SUMMARIES.JSON")) }, 3);
       chatMap[activeChat].content.push({ role: "assistant", content: "Thinking..." }); // new Thinking...
       get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
+      scrollToBottomInChatPage();
 
       const newRes = await newResAwait;
       chatMap[activeChat].content.pop(); // remove Thinking... again
@@ -1055,6 +1066,7 @@ async function sendMessage() {
     }
     await saveChats();
     get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
+    scrollToBottomInChatPage();
   }
 }
 

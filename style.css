@@ -71,6 +71,9 @@ button:hover {
   border: 2px solid var(--border);
   border-left: 0px solid black !important;
   border-radius: 10px;
+  overflow-y: scroll;
+  scrollbar-width: none;
+  max-height: 85vh;
 }
 
 #chat-main-and-input-holder {
@@ -229,6 +232,25 @@ label {
   background-color: var(--bg);
   border: 2px solid var(--accent);
   border-radius: 100px;
+}
+
+#approvalPopupContent {
+  max-height: 75vh;
+  overflow-y: scroll;
+  max-width: 75vw;
+  scrollbar-width: none;
+}
+
+#approvalPopupContent::-webkit-scrollbar {
+  display: none; /* ai */
+}
+
+#approvalPopupApproveBtn {
+  color: rgb(11, 153, 34);
+}
+
+#approvalPopupRejectBtn {
+  color: rgb(218, 37, 37);
 }
 
 .userMsgContainer {
