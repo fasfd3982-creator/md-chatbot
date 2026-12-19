@@ -93,6 +93,11 @@ button:hover {
   border: 2px solid var(--accent);
 }
 
+th,
+td {
+  padding: 5px;
+}
+
 #chat-input {
   box-sizing: border-box;
   border-radius: 10px;

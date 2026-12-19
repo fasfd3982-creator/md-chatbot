@@ -1,3 +1,6 @@
+import dompurify from "https://cdn.jsdelivr.net/npm/dompurify@3.5.1/+esm";
+import { marked } from "https://cdn.jsdelivr.net/npm/marked@18.4.2/+esm";
+
 //////////////////////
 // HELPER FUNCTIONS //
 //////////////////////
@@ -80,6 +83,7 @@ const setIdb = (k, v) => db("readwrite", k, v);
 const getIdb = (k) => db("readonly", k);
 
 //#endregion
+
 /////////////////////
 // INITIALIZE VARS //
 /////////////////////
@@ -178,6 +182,7 @@ let uuidMap = (await readSettings("uuidMap")) ?? {};
 await save();
 
 //#endregion
+
 ////////////////////////
 // AI & FILE HANDLERS //
 ////////////////////////
@@ -617,10 +622,15 @@ async function runStages1And2() {
 }
 
 //#endregion
+
 //////////////////////////
 // HTML & CHAT HANDLERS //
 //////////////////////////
 //#region HTML & Chat Handlers
+
+function renderMD(content) {
+  return dompurify.sanitize(marked.parse(content));
+}
 
 let sidebarOpen = true;
 
@@ -877,14 +887,14 @@ function renderChat(uuid) {
   </div>`;
   const aiMsgTemplate = `
   <div class="aiMsgContainer">
-    <p class="aiMsg">[CONTENT]</p>
+    <div class="aiMsg">[CONTENT]</div>
   </div>`;
   for (const msg of content) {
     if (!msg.content) continue;
     if (msg.role === "user") {
       html += userMsgTemplate.replace("[CONTENT]", msg.content);
     } else if (msg.role === "assistant" || msg.role === "system") {
-      let aiContent = aiMsgTemplate.replace("[CONTENT]", msg.content);
+      let aiContent = aiMsgTemplate.replace("[CONTENT]", renderMD(msg.content));
       console.log("old ai content", aiContent);
       for (const [type, items] of Object.entries(numbers)) {
         for (const data of items) {
@@ -918,6 +928,7 @@ function switchChat(uuid) {
     t.classList.remove("active");
   }
   get("chat-list-item-" + uuid).classList.add("active");
+  scrollToBottomInChatPage();
 }
 
 // logic is mine, promise handling (new Promise stuff and the event listener) is AI
@@ -963,7 +974,7 @@ async function readEntry(shiftedDate, requiresApproval = false) {
 
 async function getApprovalForEntry(unshiftedDate, content) {
   showPopup("approval");
-  get("approvalPopupContent").textContent = content;
+  get("approvalPopupContent").innerHTML = renderMD(content);
   get("approvalPopupDate").textContent = unshiftedDate;
   const approveBtn = get("approvalPopupApproveBtn");
   const rejectBtn = get("approvalPopupRejectBtn");
@@ -1071,6 +1082,7 @@ async function sendMessage() {
 }
 
 //#endregion
+
 ////////////////////
 // Init Functions //
 ////////////////////
