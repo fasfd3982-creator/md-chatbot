@@ -286,3 +286,12 @@ label {
   max-width: 40vw;
   padding: 10px;
 }
+
+#chatOptionsMenu {
+  display: none;
+  position: fixed;
+  background-color: var(--main);
+  border: 2px solid var(--accent);
+  padding: 10px;
+  border-radius: 15px;
+}

@@ -608,16 +608,40 @@ async function summarizeAll() {
   writeFile(output, "SUMMARIES.JSON", JSON.stringify({ summaries }));
 }
 
+async function censorAllHandler() {
+  await censor();
+  console.log("censored");
+
+  get("censorFiles").textContent = "Done!";
+  get("censorFiles").style.backgroundColor = "green";
+  setTimeout(() => {
+    get("censorFiles").textContent = "Censor files";
+    get("censorFiles").style.background = getStyle("--main");
+  }, 2500);
+}
+
+async function summarizeAllHandler() {
+  await summarizeAll();
+  console.log("summarized");
+
+  get("summarizeFiles").textContent = "Done!";
+  get("summarizeFiles").style.backgroundColor = "green";
+  setTimeout(() => {
+    get("summarizeFiles").textContent = "Summarize Files";
+    get("summarizeFiles").style.background = getStyle("--main");
+  });
+}
+
 async function runStages1And2() {
   await censor();
   console.log("censored");
   await summarizeAll();
   console.log("summarized");
-  get("censorFiles").textContent = "Done!";
-  get("censorFiles").style.backgroundColor = "green";
+  get("censorAndSummarizeFiles").textContent = "Done!";
+  get("censorAndSummarizeFiles").style.backgroundColor = "green";
   setTimeout(() => {
-    get("censorFiles").textContent = "Scan, Censor, and Summarize";
-    get("censorFiles").style.background = getStyle("--accent");
+    get("censorAndSummarizeFiles").textContent = "Censor & Summarize Files";
+    get("censorAndSummarizeFiles").style.background = getStyle("--accent");
   }, 2500);
 }
 
@@ -794,6 +818,7 @@ async function saveChats() {
 
 async function initChats() {
   chatFolder = await output.getDirectoryHandle("chats", { create: true });
+  archiveFolder = await output.getDirectoryHandle("archive", { create: true });
   let chatFolderContents = await readDir(chatFolder);
   console.log(chatFolderContents);
   for (const file of Object.values(chatFolderContents.files)) {
@@ -837,6 +862,7 @@ async function initChats() {
     createChatDiv(item.uuid);
   }
   switchChat("newChat");
+  initRightClickMenusForChatSidebarItems();
 }
 
 if (hasInit) initChats();
@@ -1081,6 +1107,50 @@ async function sendMessage() {
   }
 }
 
+// the basic logic for making it appear is AI
+const chatOptionsMenu = document.getElementById("chatOptionsMenu");
+let clicked = null;
+
+function initRightClickMenusForChatSidebarItems() {
+  document.querySelectorAll(".chat-list-item").forEach((element) => {
+    element.oncontextmenu = (e) => {
+      // this is all my logic now
+      clicked = e.currentTarget;
+      const info = chatMap?.[clicked.dataset.uuid];
+      if (!info) return;
+      get("chatOptionsName").textContent = info.name;
+
+      // these next 4 lines are also ai
+      e.preventDefault();
+      chatOptionsMenu.style.display = "block";
+      chatOptionsMenu.style.left = e.clientX + "px";
+      chatOptionsMenu.style.top = e.clientY + "px";
+    };
+  });
+}
+
+let archiveFolder = null;
+
+get("archiveChatBtn").addEventListener("click", async (e) => {
+  e.stopPropagation();
+  if (!clicked || !hasInit || !archiveFolder || !chatFolder) return;
+  if (clicked.dataset.uuid === "newChat") return;
+  const handle = await chatFolder.getFileHandle(clicked.dataset.uuid + ".JSON");
+  if (!handle) return;
+  await handle.move(archiveFolder);
+  outputContents = await readDir(output);
+  chatOptionsMenu.style.display = "none";
+  delete chatMap[clicked.dataset.uuid];
+  clicked.remove();
+  console.log("removed");
+  clicked = null;
+});
+
+document.onclick = () => {
+  chatOptionsMenu.style.display = "none";
+  clicked = null;
+  console.log("cleared click");
+};
 //#endregion
 
 ////////////////////
@@ -1092,7 +1162,7 @@ function setupEventListeners() {
   const eventListeners = [
     { id: "pickInputFolder", f: pickInputFolder },
     { id: "pickOutputFolder", f: pickOutputFolder },
-    { id: "censorFiles", f: runStages1And2 },
+    { id: "censorFiles", f: censorAllHandler },
     { id: "updateSidebarBtn", f: updateSidebar },
     { id: "changeTheme", f: showPopup, p: ["theme"] },
     { id: "sendMessage", f: sendMessage },
