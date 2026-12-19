@@ -1,4 +1,17 @@
-async function promptAI({ models, json_schema, tools = null, messages, apiKey, apiEndpoint, maxTokens = 1024, zdr = true, jsonMode = false, temperature = 0.2, effort }) {
+async function promptAI({
+  models,
+  json_schema,
+  tools = null,
+  messages,
+  apiKey,
+  apiEndpoint,
+  maxTokens = 1024,
+  zdr = true,
+  jsonMode = false,
+  temperature = 0.2,
+  effort,
+  fullMessageObjForTools = false,
+}) {
   const base = apiEndpoint.replace(/\/+$/, "");
   const url = base.endsWith("/chat/completions") ? base : `${base}/chat/completions`;
   const isOR = url.includes("openrouter.ai");
@@ -44,7 +57,7 @@ async function promptAI({ models, json_schema, tools = null, messages, apiKey, a
 
   if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
   const data = await res.json();
-  return data.choices[0].message.content;
+  return fullMessageObjForTools ? data.choices[0].message : data.choices[0].message.content;
 }
 
 const http = require("node:http");
@@ -267,6 +280,7 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
           console.log(data);
           const response = await promptAI({
             models: models[stage - 1],
+            fullMessageObjForTools: true,
             messages: [
               {
                 role: "system",
@@ -278,27 +292,27 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
               },
               ...(data?.messages || []),
             ],
-            // tools: [
-            //   {
-            //     type: "function",
-            //     function: {
-            //       name: "get_entry",
-            //       description: "Get the full text for an entry, instead of the summary. Do not use unnecessarily.",
-            //       strict: true,
-            //       parameters: {
-            //         type: "object",
-            //         properties: {
-            //           date: {
-            //             type: "string",
-            //             description: "Date of the entry. Must be formatted as YYYY-MM-DD.",
-            //           },
-            //         },
-            //         required: ["date"],
-            //         additionalProperties: false,
-            //       },
-            //     },
-            //   },
-            // ],
+            tools: [
+              {
+                type: "function",
+                function: {
+                  name: "get_entry",
+                  description: "Get the full text for an entry, instead of the summary. Do not use unnecessarily.",
+                  strict: true,
+                  parameters: {
+                    type: "object",
+                    properties: {
+                      date: {
+                        type: "string",
+                        description: "Date of the entry. Must be formatted as YYYY-MM-DD.",
+                      },
+                    },
+                    required: ["date"],
+                    additionalProperties: false,
+                  },
+                },
+              },
+            ],
             apiKey: key,
             apiEndpoint: endpoint,
             maxTokens: 5092,

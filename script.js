@@ -235,13 +235,13 @@ const getDaysDiff = (d1, d2) => Math.round((Date.parse(`${d2}T12:00:00Z`) - Date
 
 // end ai section
 
-function flattenDir(dir) {
+function flattenDir(dir, ignoreFolders = [], ignoreFiles = []) {
   const files = dir?.files || {};
   const f = [];
   for (const item of Object.values(files)) {
     if (item.files) {
-      f.push(...flattenDir(item));
-    } else {
+      if (!ignoreFolders.includes(item.name)) f.push(...flattenDir(item, ignoreFolders, ignoreFiles));
+    } else if (!ignoreFiles.includes(item.name)) {
       f.push(item);
     }
   }
@@ -527,6 +527,7 @@ async function censor() {
 /////// STAGE 2 - SUMMARIZING ///////
 
 const forbiddenEntries = ["SETTINGS.JSON", "SUMMARIES.JSON"];
+const forbiddenFolders = ["chats"];
 
 let filesSummarized = 0;
 let totalFiles = 0;
@@ -561,7 +562,7 @@ async function summarizeAll() {
   console.log("summarizing");
   inputContents = await readDir(input);
   outputContents = await readDir(output);
-  const flatFilesForFilter = flattenDir(inputContents); // tongue twister!
+  const flatFilesForFilter = flattenDir(inputContents, forbiddenFolders, forbiddenEntries); // tongue twister!
   const files = shuffle(
     Object.values(outputContents.files)
       .filter((v) => !forbiddenEntries.includes(v.name))
@@ -913,6 +914,76 @@ function switchChat(uuid) {
   get("chat-list-item-" + uuid).classList.add("active");
 }
 
+// logic is mine, promise handling (new Promise stuff and the event listener) is AI
+function waitForClick(buttons) {
+  const controller = new AbortController();
+  const arr = [];
+  buttons.forEach((v) => {
+    arr.push(
+      new Promise((resolve) => {
+        v.addEventListener(
+          "click",
+          (e) => {
+            controller.abort();
+            resolve(e);
+          },
+          { signal: controller.signal },
+        );
+      }),
+    );
+  });
+  return Promise.race(arr);
+}
+
+async function readEntry(shiftedDate, requiresApproval = false) {
+  outputContents = await readDir(output);
+  const date = shiftDate(shiftedDate, 0, -dayShift);
+  let uuid = null;
+  for (const [thisUUID, info] of Object.entries(uuidMap)) {
+    if (info.date === shiftedDate) uuid = thisUUID;
+  }
+
+  if (!uuid) return { allowed: false, content: "Not found" };
+  const content = outputContents.files[uuid + ".md"].content;
+  if (!content) return { allowed: false, content: "Not found" };
+
+  if (requiresApproval) {
+    const allowed = await getApprovalForEntry(date, content);
+    if (allowed) return { allowed: true, content };
+    return { allowed: false, content: "Not Allowed" };
+  }
+  return { allowed: true, content };
+}
+
+async function getApprovalForEntry(unshiftedDate, content) {
+  showPopup("approval");
+  get("approvalPopupContent").textContent = content;
+  get("approvalPopupDate").textContent = unshiftedDate;
+  const approveBtn = get("approvalPopupApproveBtn");
+  const rejectBtn = get("approvalPopupRejectBtn");
+  const choice = await waitForClick([approveBtn, rejectBtn]);
+  closePopup();
+  if (choice.currentTarget === approveBtn) return true;
+  return false;
+}
+
+async function handleToolCalls(toolCalls) {
+  const arr = [];
+  for (const toolCall of toolCalls) {
+    switch (toolCall.function.name) {
+      case "get_entry": {
+        const date = JSON.parse(toolCall.function.arguments)?.date;
+        if (!date) {
+          arr.push({ role: "tool", tool_call_id: toolCall.id, content: "Malformed date!" });
+          continue;
+        }
+        arr.push({ role: "tool", tool_call_id: toolCall.id, content: (await readEntry(date, true)).content });
+      }
+    }
+  }
+  return arr;
+}
+
 async function sendMessage() {
   const input = get("chat-input");
   const msg = input.value;
@@ -935,7 +1006,7 @@ async function sendMessage() {
     console.log(await readSettings("summaries", "SUMMARIES.JSON"));
     const resAwait = server({ models: MODELS_TO_USE, messages: [{ role: "user", content: msg }], summaries: JSON.stringify(await readSettings("summaries", "SUMMARIES.JSON")) }, 3);
     const nameDescAwait = server({ models: MODELS_TO_USE, prompt: msg }, 4);
-    chatMap[uuid].content.push({ role: "system", content: "Thinking..." });
+    chatMap[uuid].content.push({ role: "assistant", content: "Thinking..." });
     createChatDiv(uuid);
     createSidebarChatItem(uuid);
     switchChat(uuid);
@@ -943,18 +1014,45 @@ async function sendMessage() {
     const nameDesc = await nameDescAwait;
     chatMap[uuid].name = nameDesc.name;
     chatMap[uuid].description = nameDesc.description;
-    chatMap[uuid].content[1] = { role: "system", content: res };
-    await saveChats();
-    get("chat-page-" + uuid).innerHTML = renderChat(uuid);
     get("chat-title-" + uuid).textContent = chatMap[uuid].name;
     get("chat-description-" + uuid).textContent = chatMap[uuid].description;
+    if (res.tool_calls) {
+      chatMap[uuid].content.pop(); // remove the Thinking... thing
+      chatMap[uuid].content.push({ role: "assistant", content: res.content, tool_calls: res.tool_calls });
+      chatMap[uuid].content.push(...(await handleToolCalls(res.tool_calls))); // push all data from the tool calls, and if rejected push nothing, obv
+      const newResAwait = server({ models: MODELS_TO_USE, messages: chatMap[uuid].content, summaries: JSON.stringify(await readSettings("summaries", "SUMMARIES.JSON")) }, 3);
+      chatMap[uuid].content.push({ role: "assistant", content: "Thinking..." }); // new Thinking...
+      get("chat-page-" + uuid).innerHTML = renderChat(uuid);
+
+      const newRes = await newResAwait;
+      chatMap[uuid].content.pop(); // remove Thinking... again
+      chatMap[uuid].content.push({ role: "assistant", content: newRes.content });
+    } else {
+      chatMap[uuid].content[1] = { role: "assistant", content: res.content };
+    }
+
+    await saveChats();
+    get("chat-page-" + uuid).innerHTML = renderChat(uuid);
   } else {
     chatMap[activeChat].content.push({ role: "user", content: msg });
-    const resAwait = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content, summaries: await readSettings("summaries", "SUMMARIES.JSON") }, 3);
-    chatMap[activeChat].content.push({ role: "system", content: "Thinking..." });
+    const resAwait = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content, summaries: JSON.stringify(await readSettings("summaries", "SUMMARIES.JSON")) }, 3);
+    chatMap[activeChat].content.push({ role: "assistant", content: "Thinking..." });
     get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
     const res = await resAwait;
-    chatMap[activeChat].content[chatMap[activeChat].content.length - 1] = { role: "system", content: res };
+    if (res.tool_calls) {
+      chatMap[activeChat].content.pop(); // remove the Thinking... thing
+      chatMap[activeChat].content.push({ role: "assistant", content: res.content, tool_calls: res.tool_calls });
+      chatMap[activeChat].content.push(...(await handleToolCalls(res.tool_calls))); // push all data from the tool calls, and if rejected push nothing, obv
+      const newResAwait = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content, summaries: JSON.stringify(await readSettings("summaries", "SUMMARIES.JSON")) }, 3);
+      chatMap[activeChat].content.push({ role: "assistant", content: "Thinking..." }); // new Thinking...
+      get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
+
+      const newRes = await newResAwait;
+      chatMap[activeChat].content.pop(); // remove Thinking... again
+      chatMap[activeChat].content.push({ role: "assistant", content: newRes.content });
+    } else {
+      chatMap[activeChat].content[chatMap[activeChat].content.length - 1] = { role: "assistant", content: res.content };
+    }
     await saveChats();
     get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
   }
