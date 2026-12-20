@@ -296,7 +296,13 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
               },
               {
                 role: "user",
-                content: "These are the summaries: " + data.summaries,
+                content: [
+                  {
+                    type: "text",
+                    text: "These are my summaries:\n" + (data.summaries || ""),
+                    cache_control: { type: "ephemeral" },
+                  },
+                ],
               },
               ...(data?.messages || []),
             ],

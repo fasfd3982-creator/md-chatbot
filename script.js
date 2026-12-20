@@ -1048,6 +1048,10 @@ async function sendMessage() {
   const msg = input.value;
   input.value = "";
 
+  const getSummaries = async () => {
+    return ((await readSettings("summaries", "SUMMARIES.JSON")) ?? []).join("\n");
+  };
+
   if (activeChat === "newChat") {
     const uuid = crypto.randomUUID();
     chatMap[uuid] = {
@@ -1063,7 +1067,7 @@ async function sendMessage() {
     };
     activeChat = uuid;
     console.log(await readSettings("summaries", "SUMMARIES.JSON"));
-    const resAwait = server({ models: MODELS_TO_USE, messages: [{ role: "user", content: msg }], summaries: JSON.stringify(await readSettings("summaries", "SUMMARIES.JSON")) }, 3);
+    const resAwait = server({ models: MODELS_TO_USE, messages: [{ role: "user", content: msg }], summaries: await getSummaries() }, 3);
     const nameDescAwait = server({ models: MODELS_TO_USE, prompt: msg }, 4);
     chatMap[uuid].content.push({ role: "assistant", content: "Thinking..." });
     createChatDiv(uuid);
@@ -1079,7 +1083,7 @@ async function sendMessage() {
       chatMap[uuid].content.pop(); // remove the Thinking... thing
       chatMap[uuid].content.push({ role: "assistant", content: res.content, tool_calls: res.tool_calls });
       chatMap[uuid].content.push(...(await handleToolCalls(res.tool_calls))); // push all data from the tool calls, and if rejected push nothing, obv
-      const newResAwait = server({ models: MODELS_TO_USE, messages: chatMap[uuid].content, summaries: JSON.stringify(await readSettings("summaries", "SUMMARIES.JSON")) }, 3);
+      const newResAwait = server({ models: MODELS_TO_USE, messages: chatMap[uuid].content, summaries: await getSummaries() }, 3);
       chatMap[uuid].content.push({ role: "assistant", content: "Thinking..." }); // new Thinking...
       get("chat-page-" + uuid).innerHTML = renderChat(uuid);
       scrollToBottomInChatPage();
@@ -1096,7 +1100,7 @@ async function sendMessage() {
     scrollToBottomInChatPage();
   } else {
     chatMap[activeChat].content.push({ role: "user", content: msg });
-    const resAwait = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content, summaries: JSON.stringify(await readSettings("summaries", "SUMMARIES.JSON")) }, 3);
+    const resAwait = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content, summaries: await getSummaries() }, 3);
     chatMap[activeChat].content.push({ role: "assistant", content: "Thinking..." });
     get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
     scrollToBottomInChatPage();
@@ -1106,7 +1110,7 @@ async function sendMessage() {
       chatMap[activeChat].content.pop(); // remove the Thinking... thing
       chatMap[activeChat].content.push({ role: "assistant", content: res.content, tool_calls: res.tool_calls });
       chatMap[activeChat].content.push(...(await handleToolCalls(res.tool_calls))); // push all data from the tool calls, and if rejected push nothing, obv
-      const newResAwait = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content, summaries: JSON.stringify(await readSettings("summaries", "SUMMARIES.JSON")) }, 3);
+      const newResAwait = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content, summaries: await getSummaries() }, 3);
       chatMap[activeChat].content.push({ role: "assistant", content: "Thinking..." }); // new Thinking...
       get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
       scrollToBottomInChatPage();
