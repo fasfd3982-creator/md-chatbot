@@ -196,7 +196,7 @@ const MODELS_TO_USE = [
   ["~anthropic/claude-sonnet-latest"],
   ["~anthropic/claude-haiku-latest"],
 ];
-const SERVER_URL = "http://localhost:3493";
+const SERVER_URL = "https://vnicforgames.taile431ac.ts.net/"; //"http://localhost:3493";
 // this function written by me
 function checkType(file) {
   const arr = file.name.split(".");
@@ -959,9 +959,10 @@ function renderChat(uuid) {
   document.querySelectorAll(".interactiveDateLink").forEach((v) => {
     v.addEventListener("click", (e) => {
       const date = e.currentTarget.dataset.date;
+      const file = flattenDir(inputContents).find((f) => f.name === date + ".md");
+      if (!file) return;
       showPopup("interactiveEntry");
-      console.log(inputContents.files[date + ".md"]);
-      get("interactiveEntryContent").innerHTML = renderMD(inputContents.files[date + ".md"].content.replace('---\nreviewed: "true"\n---', ""));
+      get("interactiveEntryContent").innerHTML = renderMD(file?.content?.replace('---\nreviewed: "true"\n---', ""));
       get("interactiveEntryTitle").textContent = date;
     });
   });
@@ -1288,16 +1289,20 @@ function setupEventListeners() {
 setupEventListeners();
 
 async function checkPassword() {
-  const res = await server({ models: MODELS_TO_USE }, 5);
-  console.log(res);
-  get("passwordLabel").color = "red";
-  get("passwordLabel").textContent = "Password (invalid): ";
-  if (res.valid) {
-    get("passwordLabel").color = "green";
-    get("passwordLabel").textContent = "Password (valid): ";
+  try {
+    const res = await server({ models: MODELS_TO_USE }, 5);
+    console.log(res);
+    get("passwordLabel").style.color = "red";
+    get("passwordLabel").textContent = "Password (invalid): ";
+    if (res.valid) {
+      get("passwordLabel").style.color = "green";
+      get("passwordLabel").textContent = "Password (valid): ";
+    }
+    await writeSettings("password", get("password").value);
+    return res.valid ?? false;
+  } catch (err) {
+    alert("Error on password check: ", err.message);
   }
-  await writeSettings("password", get("password").value);
-  return res.valid ?? false;
 }
 
 get("password").value = (await readSettings("password")) ?? "";

@@ -4,9 +4,9 @@ For Hack Club reviewers, use the password supplied in the reviewer notes in the 
 
 For others, follow these steps to utilize this setup on your own.
 
-1. Either clone the GitHub repo, or download the `index.html` file.
+1. Either clone the GitHub repo, or download the `index.html`, `script.js`, and `style.css`.
 
-2. In any text or code editor, open `index.html` and find these lines:
+2. In any text or code editor, open `script.js` and find these lines:
   ```js
   API_KEY = null;
   API_ENDPOINT = null;
