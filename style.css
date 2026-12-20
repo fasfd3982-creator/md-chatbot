@@ -240,7 +240,8 @@ label {
   border-radius: 100px;
 }
 
-#approvalPopupContent {
+#approvalPopupContent,
+#interactiveEntryContent {
   max-height: 75vh;
   overflow-y: scroll;
   max-width: 75vw;

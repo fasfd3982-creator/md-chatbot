@@ -912,12 +912,12 @@ function scrollToBottomInChatPage() {
 function createChatDiv(uuid) {
   if (!uuid) return;
   const cd = make("div");
-  cd.innerHTML = renderChat(uuid);
-  scrollToBottomInChatPage();
   cd.id = "chat-page-" + uuid;
+  scrollToBottomInChatPage();
   cd.classList.add("chat-page", "flex", "column");
   cd.dataset.uuid = uuid;
   get("chat-main").append(cd);
+  renderChat(uuid);
 }
 
 function renderChat(uuid) {
@@ -943,11 +943,28 @@ function renderChat(uuid) {
           aiContent = aiContent.replaceAll(`[${type}_${data.number}]`, data.original);
         }
       }
+
       console.log("new ai content", aiContent);
       html += aiContent;
     }
   }
-  return html;
+
+  // regex is mine, the (match) function is ai
+  html = html.replaceAll(/\b\d{4}-\d{2}-\d{2}\b/g, (match) => {
+    return `<span class="interactiveDateLink interactiveDateLinkFor${uuid}" data-uuid="${uuid}" data-date="${shiftDate(match, 0, -dayShift)}">${shiftDate(match, 0, -dayShift)}</span>`;
+  });
+  get("chat-page-" + uuid).innerHTML = html;
+  scrollToBottomInChatPage();
+
+  document.querySelectorAll(".interactiveDateLink").forEach((v) => {
+    v.addEventListener("click", (e) => {
+      const date = e.currentTarget.dataset.date;
+      showPopup("interactiveEntry");
+      console.log(inputContents.files[date + ".md"]);
+      get("interactiveEntryContent").innerHTML = renderMD(inputContents.files[date + ".md"].content.replace('---\nreviewed: "true"\n---', ""));
+      get("interactiveEntryTitle").textContent = date;
+    });
+  });
 }
 
 let activeChat = "newChat";
@@ -1085,7 +1102,7 @@ async function sendMessage() {
       chatMap[uuid].content.push(...(await handleToolCalls(res.tool_calls))); // push all data from the tool calls, and if rejected push nothing, obv
       const newResAwait = server({ models: MODELS_TO_USE, messages: chatMap[uuid].content, summaries: await getSummaries() }, 3);
       chatMap[uuid].content.push({ role: "assistant", content: "Thinking..." }); // new Thinking...
-      get("chat-page-" + uuid).innerHTML = renderChat(uuid);
+      renderChat(uuid);
       scrollToBottomInChatPage();
 
       const newRes = await newResAwait;
@@ -1096,13 +1113,13 @@ async function sendMessage() {
     }
 
     await saveChats();
-    get("chat-page-" + uuid).innerHTML = renderChat(uuid);
+    renderChat(uuid);
     scrollToBottomInChatPage();
   } else {
     chatMap[activeChat].content.push({ role: "user", content: msg });
     const resAwait = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content, summaries: await getSummaries() }, 3);
     chatMap[activeChat].content.push({ role: "assistant", content: "Thinking..." });
-    get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
+    renderChat(activeChat);
     scrollToBottomInChatPage();
 
     const res = await resAwait;
@@ -1112,7 +1129,7 @@ async function sendMessage() {
       chatMap[activeChat].content.push(...(await handleToolCalls(res.tool_calls))); // push all data from the tool calls, and if rejected push nothing, obv
       const newResAwait = server({ models: MODELS_TO_USE, messages: chatMap[activeChat].content, summaries: await getSummaries() }, 3);
       chatMap[activeChat].content.push({ role: "assistant", content: "Thinking..." }); // new Thinking...
-      get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
+      renderChat(activeChat);
       scrollToBottomInChatPage();
 
       const newRes = await newResAwait;
@@ -1122,7 +1139,7 @@ async function sendMessage() {
       chatMap[activeChat].content[chatMap[activeChat].content.length - 1] = { role: "assistant", content: res.content };
     }
     await saveChats();
-    get("chat-page-" + activeChat).innerHTML = renderChat(activeChat);
+    renderChat(activeChat);
     scrollToBottomInChatPage();
   }
 }
@@ -1250,6 +1267,7 @@ function setupEventListeners() {
     },
     { id: "closeArchivePopup", f: closePopup },
     { id: "password", f: checkPassword, t: "input" },
+    { id: "closeInteractiveEntryPopup", f: closePopup },
   ];
 
   for (const e of eventListeners) {

@@ -292,7 +292,7 @@ Super Smash Bros is a generic piece of context, and so should stay, as it cannot
             messages: [
               {
                 role: "system",
-                content: `Use all provided summaries to answer the user's question objectively. Do not sugarcoat, bend the truth, or otherwise change answers to better suit the user. When responding, preserve all bracketed tags, such as [PERSON_3] or [RESTAURANT_7].`,
+                content: `Use all provided summaries to answer the user's question objectively. Do not sugarcoat, bend the truth, or otherwise change answers to better suit the user. When responding, preserve all bracketed tags, such as [PERSON_3] or [RESTAURANT_7]. Keep all dates from summaries in YYYY-MM-DD format.`,
               },
               {
                 role: "user",
