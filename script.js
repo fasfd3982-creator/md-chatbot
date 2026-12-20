@@ -1210,12 +1210,13 @@ async function renderArchivePopup() {
   for (const file of Object.values(archiveContents.files)) {
     console.log(file);
     const content = JSON.parse(file.content);
-    const name = content.name;
-    const desc = content.description;
+    console.log(content);
+    const name = content.name ?? "No name";
+    const desc = content.description ?? "No description";
     const uuid = content.uuid;
     container.insertAdjacentHTML(
       "beforeend",
-      `<div id="archivePopupChatDivFor${uuid}" class="archivePopupChatDiv"><h2>${name}</h2><p>${desc}</p><button id="buttonToUnarchive${uuid}">Restore</button></div>`,
+      `<div id="archivePopupChatDivFor${uuid}" style="width: 50vw; padding: 10px;" class="archivePopupChatDiv"><h2>${name}</h2><p>${desc}</p><button id="buttonToUnarchive${uuid}">Restore</button></div>`,
     );
     const btn = get("buttonToUnarchive" + uuid);
     btn.addEventListener("click", async () => {
