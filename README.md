@@ -40,7 +40,7 @@ Stage 2 is summarizing. Since the Stage 3 model would have a hard time operating
 
 ### Stage 3
 
-Stage 3 is the actual part that you see. This is conversing with an intelligent model (in my case, I chose Claude Sonnet, because it's my fav ai). All of the summaries are sent to the server, which are then packed into a prompt, as well as your question. And it isn't just 1 chat per question - it's an actual chatbot interface, where you can ask follow-up questions.
+Stage 3 is the actual part that you see. This is conversing with an intelligent model (in my case, I chose Claude Sonnet, because it's my fav ai). All of the summaries are sent to the server, which are then packed into a prompt, as well as your question. And it isn't just 1 chat per question - it's an actual chatbot interface, where you can ask follow-up questions. It also has a tool to read a full entry, but it requires the user's permission before the content is sent back. Furthermore, markdown is rendered in the browser safely, making the interface and responses look nicer.
 
 ### Stage 4 (mini-stage)
 
@@ -51,6 +51,8 @@ This isn't a full standalone stage, but it's called Stage 4 because that's how m
 I started on this program with the idea of being able to store everything in localStorage, since that's what I had done for my programs before. However, localStorage has a ~5MB cap, and can only store things such as strings (which would mean that on every page load you'd have to pick your folders again). Thus, I decided to use IndexedDB. However, IndexedDB has awkward usage, and is also dependent on the browser - meaning that if you used another computer, or even just cleared your browser data, all of the output content would be deleted. Thus, I decided to use actual files (while still keeping IndexedDB for just the folder handles).
 
 Since it uses an output folder and standard .md and .json files, all of the data generated can be inspected, changed, and deleted whenever you want. Furthermore, if you want to transfer your data to another device instead of rerunning Stages 1 and 2, or because you want to keep your chats, you can just transfer over the folder.
+
+To clean up your chats, right clicking on them in the sidebar opens up a popup that allows you to "archive" them. Archiving is similar to deleting them, as they're gone from the sidebar, but in reality they're moved into another subfolder in the chosen output folder. You can then unarchive them in the archive popup, and still view them in the file explorer.
 
 ## UI/Interface
 
