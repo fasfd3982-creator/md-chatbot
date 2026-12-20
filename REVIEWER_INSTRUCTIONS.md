@@ -6,6 +6,8 @@
 
 **Disclaimer**: Sometimes, the page might get stuck on white when you reload it. This is usually because of a quirk with the FileSystem API, and the page is having trouble reading the saved settings. Just reload once or twice again. If it doesn't go away after 3-4 reloads, clear **ALL** the content of the `reviewer-output-folder` and try again. Also, sometimes the FileSystem API handle becomes "stale". In this scenario, just press the button with the red text "re-scan folders (required)", allow the permissions again, and then reload the page.
 
+**Quirkiness**: Similar to the disclaimer above, sometimes weird things happen. The AI might bug out, a file might be acting up, etc. If something goes wrong, before rejecting the ship or deflating, please first reload the page, try again (whatever you were doing), or, worst case scenario, clear the whole output folder and start from the start. Also, my API key might hit its daily limit, so if something's acting up, also please check the next day to see if it's working then.
+
 ### Instructions
 
 Hey! Please follow these instructions so you can properly review my project.
