@@ -582,14 +582,17 @@ async function summarizeAll() {
       }),
   );
   const batchSize = 5;
-  let summariesArr = JSON.parse(outputContents.files["SUMMARIES.JSON"].content);
+  let summariesArr = JSON.parse(outputContents?.files?.["SUMMARIES.JSON"]?.content ?? "{}")?.summaries ?? [];
   let summaries = {};
-  for (const val of summariesArr) {
-    summaries[val.date] = structuredClone(val);
+
+  for (const l of summariesArr) {
+    const d = l.slice(0, 10);
+    summaries[d] = { content: l, date: d };
   }
+
   console.log(files.length, files);
   totalFiles = files.length;
-  lastModifiedSummaries = await readSettings("lastModifiedSummaries");
+  lastModifiedSummaries = (await readSettings("lastModifiedSummaries")) ?? {};
   const summarizeAll = !confirm("Summarize only new files? If canceled, all files will be summarized");
 
   for (let i = 0; i < files.length; i += batchSize) {
@@ -1159,6 +1162,7 @@ get("archiveChatBtn").addEventListener("click", async (e) => {
   chatOptionsMenu.style.display = "none";
   delete chatMap[clicked.dataset.uuid];
   clicked.remove();
+  get("chat-page-" + clicked.dataset.uuid)?.remove();
   if (clicked.dataset.uuid === activeChat) switchChat("newChat");
   console.log("removed");
   clicked = null;
@@ -1173,6 +1177,7 @@ document.onclick = () => {
 async function renderArchivePopup() {
   const archiveContents = await readDir(archiveFolder);
   const container = get("archivePopupChatContainer");
+  container.innerHTML = "";
   container.style.display = "flex";
   container.classList.add("flex", "column");
   if (Object.entries(archiveContents.files).length <= 0 || !archiveFolder) {
@@ -1187,15 +1192,19 @@ async function renderArchivePopup() {
     const name = content.name;
     const desc = content.description;
     const uuid = content.uuid;
-    container.innerHTML += `<div id="archivePopupChatDivFor${uuid}" class="archivePopupChatDiv"><h2>${name}</h2><p>${desc}</p><button id="buttonToUnarchive${uuid}">Restore</button></div>`;
+    container.insertAdjacentHTML(
+      "beforeend",
+      `<div id="archivePopupChatDivFor${uuid}" class="archivePopupChatDiv"><h2>${name}</h2><p>${desc}</p><button id="buttonToUnarchive${uuid}">Restore</button></div>`,
+    );
     const btn = get("buttonToUnarchive" + uuid);
     btn.addEventListener("click", async () => {
       const handle = await archiveFolder.getFileHandle(uuid + ".JSON");
       if (!handle) return;
-      handle.move(chatFolder);
+      await handle.move(chatFolder);
       outputContents = await readDir(output);
       chatMap[uuid] = { uuid, name, description: desc, content: content.content };
       createSidebarChatItem(uuid);
+      createChatDiv(uuid);
       get("archivePopupChatDivFor" + uuid).remove();
     });
   }
@@ -1236,6 +1245,7 @@ function setupEventListeners() {
       },
     },
     { id: "closeArchivePopup", f: closePopup },
+    { id: "password", f: checkPassword, t: "input" },
   ];
 
   for (const e of eventListeners) {
@@ -1253,5 +1263,22 @@ function setupEventListeners() {
 }
 
 setupEventListeners();
+
+async function checkPassword() {
+  const res = await server({ models: MODELS_TO_USE }, 5);
+  console.log(res);
+  get("passwordLabel").color = "red";
+  get("passwordLabel").textContent = "Password (invalid): ";
+  if (res.valid) {
+    get("passwordLabel").color = "green";
+    get("passwordLabel").textContent = "Password (valid): ";
+  }
+  await writeSettings("password", get("password").value);
+  return res.valid ?? false;
+}
+
+get("password").value = (await readSettings("password")) ?? "";
+console.log("checking password");
+console.log(await checkPassword());
 
 //#endregion

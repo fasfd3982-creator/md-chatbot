@@ -126,7 +126,7 @@ http
 
     if (key === API_KEY && getParam("password") !== process.env.PASSWORD) {
       res.writeHead(403, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: "Invalid password/No API Key provided" }));
+      res.end(JSON.stringify({ error: "Invalid password/No API Key provided", valid: false }));
       return;
     }
 
@@ -134,6 +134,11 @@ http
 
     try {
       switch (stage) {
+        case 5: {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ valid: true }));
+          return;
+        }
         // stage 1 is censoring
         case 1: {
           console.log("case 1");

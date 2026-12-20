@@ -91,7 +91,6 @@ button:hover {
 
 #sendMessage {
   border: 2px solid var(--accent);
-  font-size: 3rem;
   color: var(--text);
 }
 
