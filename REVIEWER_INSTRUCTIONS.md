@@ -12,7 +12,7 @@ Hey! Please follow these instructions so you can properly review my project.
 
 First, download the `reviewer-files.zip` file, and unzip it. It should contain 2 folders - `reviewer-input-folder` and `reviewer-output-folder`. `reviewer-input-folder` should also contain a few `markdown` files (extension: `.md`), with titles formatted as `YYYY-MM-DD.md`. **Disclaimer**: The example files are AI-generated. For obvious reasons, I'm not including my own files, and so I had to get them from somewhere.
 
-Anyways, now go to the GitHub page (the demo link). Click the button on the top bar that says "pick input folder", and select `reviewer-input-folder`, and allow the browser to read the files. Do the same for the button that says "pick output folder" - select `reviewer-output-folder`, and allow the browser to read _and write_ the files in it.
+Anyways, now go to the GitHub page (the demo link). Click the button on the top bar that says "pick input folder", and select `reviewer-input-folder`, and allow the browser to read the files. Do the same for the button that says "pick output folder" - select `reviewer-output-folder`, and allow the browser to read _and write_ the files in it. Once you've done both of those, if there's still a button with red text saying to re-scan the folders, reload the page.
 
 After that, just test it however you would! To go through the main functionalities, follow this list:
 

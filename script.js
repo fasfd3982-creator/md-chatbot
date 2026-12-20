@@ -326,6 +326,7 @@ async function pickInputFolder() {
   inputContents = input ? await readDir(input) : {};
   console.log(input, inputContents);
   await save();
+  if (!hasInit) await checkInit();
 }
 
 async function pickOutputFolder() {
@@ -333,6 +334,7 @@ async function pickOutputFolder() {
   outputContents = output ? await readDir(output) : {};
   console.log(output, outputContents);
   await save();
+  if (!hasInit) await checkInit();
 }
 
 function shuffle(arr) {
