@@ -91,6 +91,8 @@ button:hover {
 
 #sendMessage {
   border: 2px solid var(--accent);
+  font-size: 3rem;
+  color: var(--text);
 }
 
 th,
@@ -294,4 +296,15 @@ label {
   border: 2px solid var(--accent);
   padding: 10px;
   border-radius: 15px;
+}
+
+#archivePopupChatContainer {
+  max-height: 70vh;
+  overflow-y: scroll;
+  scrollbar-width: none;
+}
+
+.archivePopupChatDiv {
+  display: grid;
+  grid-template-columns: 30% 60% 10%;
 }

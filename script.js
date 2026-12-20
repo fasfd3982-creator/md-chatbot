@@ -359,7 +359,7 @@ async function censorChunk(c) {
     console.log(err.message);
   }
 
-  return newFiles;
+  return { piis: [], chunk: c };
 }
 
 async function censorBatch(newFiles, cSet, totalChunks, totalFiles) {
@@ -550,12 +550,15 @@ async function summarizeFile(file, date, name) {
   return response;
 }
 
-async function summarizeBatch(fileSet) {
+let lastModifiedSummaries = (await readSettings("lastModifiedSummaries")) ?? {};
+
+async function summarizeBatch(fileSet, summarizeAll = false) {
   console.log("from summarizeBatch");
   console.log(fileSet);
   const promises = [];
   for (const f of fileSet) {
-    promises.push(summarizeFile(f.content, f.date, f.name));
+    if (f.lastModified !== lastModifiedSummaries[f.name] || summarizeAll) promises.push(summarizeFile(f.content, f.date, f.name));
+    lastModifiedSummaries[f.name] = f.lastModified;
   }
   return await Promise.allSettled(promises);
 }
@@ -579,27 +582,36 @@ async function summarizeAll() {
       }),
   );
   const batchSize = 5;
-  let summaries = [];
+  let summariesArr = JSON.parse(outputContents.files["SUMMARIES.JSON"].content);
+  let summaries = {};
+  for (const val of summariesArr) {
+    summaries[val.date] = structuredClone(val);
+  }
   console.log(files.length, files);
   totalFiles = files.length;
+  lastModifiedSummaries = await readSettings("lastModifiedSummaries");
+  const summarizeAll = !confirm("Summarize only new files? If canceled, all files will be summarized");
+
   for (let i = 0; i < files.length; i += batchSize) {
-    const batch = files.slice(i, i + batchSize).map((f) => ({ content: f.content, name: f.name, date: uuidMap[f.name.replace(".md", "")].date }));
+    const batch = files.slice(i, i + batchSize).map((f) => ({ content: f.content, name: f.name, date: uuidMap[f.name.replace(".md", "")].date, lastModified: f.lastModified }));
     console.log(files + " and " + batch);
     for (let i in batch) {
       const f = batch[i];
-      batch[i] = { content: f, date: uuidMap[f.name.replace(".md", "")].date, name: f.name.replace(".md", "") };
+      batch[i] = { content: f, date: uuidMap[f.name.replace(".md", "")].date, name: f.name.replace(".md", ""), lastModified: f.lastModified };
     }
-    const raw = await summarizeBatch(batch);
+    const raw = await summarizeBatch(batch, summarizeAll);
     console.log(raw, batch);
 
     for (let r of raw) {
       console.log(r);
       r = r.value;
       const formatted = `${r.date} | ${r.mood} | ${r.interestingness} ${r.coolness} ${r.unusualness} ${r.fun} | ${r.themes.join(" ")} | ${r.summary.replaceAll("|", "-")}`;
-      summaries.push({ content: formatted, date: r.date.replace(".md", "") });
+      summaries[r.date] = { content: formatted, date: r.date.replace(".md", "") };
     }
   }
+  await writeSettings("lastModifiedSummaries", lastModifiedSummaries);
   console.log("end loop");
+  summaries = Object.values(summaries);
   console.log(summaries);
   // now summaries is an object like this [ "date | ...", ... ]
   summaries = summaries.sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).map((v) => v.content);
@@ -629,7 +641,7 @@ async function summarizeAllHandler() {
   setTimeout(() => {
     get("summarizeFiles").textContent = "Summarize Files";
     get("summarizeFiles").style.background = getStyle("--main");
-  });
+  }, 2500);
 }
 
 async function runStages1And2() {
@@ -887,6 +899,7 @@ function createSidebarChatItem(uuid) {
   d.addEventListener("click", () => {
     switchChat(item.uuid);
   });
+  createRightClickMenuForSidebarItem(d);
 }
 
 function scrollToBottomInChatPage() {
@@ -987,7 +1000,7 @@ async function readEntry(shiftedDate, requiresApproval = false) {
   }
 
   if (!uuid) return { allowed: false, content: "Not found" };
-  const content = outputContents.files[uuid + ".md"].content;
+  const content = outputContents.files?.[uuid + ".md"]?.content;
   if (!content) return { allowed: false, content: "Not found" };
 
   if (requiresApproval) {
@@ -1113,20 +1126,24 @@ let clicked = null;
 
 function initRightClickMenusForChatSidebarItems() {
   document.querySelectorAll(".chat-list-item").forEach((element) => {
-    element.oncontextmenu = (e) => {
-      // this is all my logic now
-      clicked = e.currentTarget;
-      const info = chatMap?.[clicked.dataset.uuid];
-      if (!info) return;
-      get("chatOptionsName").textContent = info.name;
-
-      // these next 4 lines are also ai
-      e.preventDefault();
-      chatOptionsMenu.style.display = "block";
-      chatOptionsMenu.style.left = e.clientX + "px";
-      chatOptionsMenu.style.top = e.clientY + "px";
-    };
+    createRightClickMenuForSidebarItem(element);
   });
+}
+
+function createRightClickMenuForSidebarItem(element) {
+  element.oncontextmenu = (e) => {
+    // this is all my logic now
+    clicked = e.currentTarget;
+    const info = chatMap?.[clicked.dataset.uuid];
+    if (!info) return;
+    get("chatOptionsName").textContent = info.name;
+
+    // these next 4 lines are also ai
+    e.preventDefault();
+    chatOptionsMenu.style.display = "block";
+    chatOptionsMenu.style.left = e.clientX + "px";
+    chatOptionsMenu.style.top = e.clientY + "px";
+  };
 }
 
 let archiveFolder = null;
@@ -1142,6 +1159,7 @@ get("archiveChatBtn").addEventListener("click", async (e) => {
   chatOptionsMenu.style.display = "none";
   delete chatMap[clicked.dataset.uuid];
   clicked.remove();
+  if (clicked.dataset.uuid === activeChat) switchChat("newChat");
   console.log("removed");
   clicked = null;
 });
@@ -1151,6 +1169,38 @@ document.onclick = () => {
   clicked = null;
   console.log("cleared click");
 };
+
+async function renderArchivePopup() {
+  const archiveContents = await readDir(archiveFolder);
+  const container = get("archivePopupChatContainer");
+  container.style.display = "flex";
+  container.classList.add("flex", "column");
+  if (Object.entries(archiveContents.files).length <= 0 || !archiveFolder) {
+    container.innerHTML = "<h4>No chats archived!</h4>";
+  }
+
+  console.log(archiveContents);
+
+  for (const file of Object.values(archiveContents.files)) {
+    console.log(file);
+    const content = JSON.parse(file.content);
+    const name = content.name;
+    const desc = content.description;
+    const uuid = content.uuid;
+    container.innerHTML += `<div id="archivePopupChatDivFor${uuid}" class="archivePopupChatDiv"><h2>${name}</h2><p>${desc}</p><button id="buttonToUnarchive${uuid}">Restore</button></div>`;
+    const btn = get("buttonToUnarchive" + uuid);
+    btn.addEventListener("click", async () => {
+      const handle = await archiveFolder.getFileHandle(uuid + ".JSON");
+      if (!handle) return;
+      handle.move(chatFolder);
+      outputContents = await readDir(output);
+      chatMap[uuid] = { uuid, name, description: desc, content: content.content };
+      createSidebarChatItem(uuid);
+      get("archivePopupChatDivFor" + uuid).remove();
+    });
+  }
+}
+
 //#endregion
 
 ////////////////////
@@ -1163,6 +1213,8 @@ function setupEventListeners() {
     { id: "pickInputFolder", f: pickInputFolder },
     { id: "pickOutputFolder", f: pickOutputFolder },
     { id: "censorFiles", f: censorAllHandler },
+    { id: "summarizeFiles", f: summarizeAllHandler },
+    { id: "censorAndSummarizeFiles", f: runStages1And2 },
     { id: "updateSidebarBtn", f: updateSidebar },
     { id: "changeTheme", f: showPopup, p: ["theme"] },
     { id: "sendMessage", f: sendMessage },
@@ -1176,6 +1228,14 @@ function setupEventListeners() {
         sendMessage();
       },
     },
+    {
+      id: "openArchivePopup",
+      f: () => {
+        renderArchivePopup();
+        showPopup("archive");
+      },
+    },
+    { id: "closeArchivePopup", f: closePopup },
   ];
 
   for (const e of eventListeners) {
